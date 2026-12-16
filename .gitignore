@@ -11,13 +11,25 @@ venv/
 .env.*
 !.env.example
 
-# Node
+# Java / Maven
+target/
+*.jar
+*.war
+*.ear
+.mvn/wrapper/maven-wrapper.jar
+
+# Node / Frontend
 node_modules/
 dist/
+*.tsbuildinfo
 
 # IDE
 .vscode/
 .idea/
+*.iml
+.classpath
+.project
+.settings/
 
 # OS
 .DS_Store
