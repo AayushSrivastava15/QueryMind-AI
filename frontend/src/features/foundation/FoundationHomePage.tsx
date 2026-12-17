@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { StatusBanner } from "../../components/common/StatusBanner";
+import { Skeleton } from "../../components/ui/skeleton";
 import { ApiClientError, apiGet } from "../../services/apiClient";
 import type { HealthStatus } from "../../types/api";
 
@@ -44,7 +45,14 @@ export function FoundationHomePage() {
       </p>
 
       {state.status === "loading" && (
-        <StatusBanner variant="loading" title="Checking backend connectivity..." />
+        <div role="status" aria-busy="true" className="space-y-3">
+          <span className="sr-only">Checking backend connectivity...</span>
+          <div className="rounded-lg border border-white/10 bg-[#080B12] p-4 space-y-2">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <Skeleton className="h-3.5 w-40" />
+        </div>
       )}
 
       {state.status === "error" && (

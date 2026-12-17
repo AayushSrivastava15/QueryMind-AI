@@ -16,6 +16,7 @@ import { Badge } from "../components/ui/badge";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Dialog, DialogContent } from "../components/ui/dialog";
+import { WorkspacesSkeleton } from "../components/ui/skeleton";
 import { useAuth } from "../features/auth/AuthContext";
 import { ApiClientError } from "../services/apiClient";
 import {
@@ -211,10 +212,7 @@ export function WorkspacesPage() {
         ) : null}
 
         {loading ? (
-          <div className="flex items-center justify-center rounded-xl border border-white/10 bg-[#0D1220] py-16 text-sm text-[#929CB2]">
-            <Loader2 className="mr-2.5 h-4 w-4 animate-spin text-[#8B7CFF]" />
-            Loading workspaces...
-          </div>
+          <WorkspacesSkeleton count={3} />
         ) : workspaces.length === 0 ? (
           <Card className="flex flex-col items-center justify-center border-white/10 bg-[#0D1220] py-16 text-center">
             <FolderKanban className="mb-3 h-8 w-8 text-[#8B7CFF]" />

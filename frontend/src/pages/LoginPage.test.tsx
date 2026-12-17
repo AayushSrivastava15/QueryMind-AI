@@ -60,7 +60,7 @@ describe("LoginPage", () => {
     fireEvent.change(screen.getByLabelText(/Email address/i), {
       target: { value: "alice@example.com" },
     });
-    fireEvent.change(screen.getByLabelText(/Password/i), {
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
       target: { value: "secret123" },
     });
     fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
@@ -68,5 +68,45 @@ describe("LoginPage", () => {
     await waitFor(() => {
       expect(signInWithEmail).toHaveBeenCalledWith("alice@example.com", "secret123");
     });
+  });
+
+  it("toggles password visibility and shows verifying overlay while submitting", async () => {
+    let resolveSignIn!: () => void;
+    const signInWithEmail = vi.fn(
+      () => new Promise<void>((resolve) => {
+        resolveSignIn = resolve;
+      }),
+    );
+    mockUseAuth.mockReturnValue({
+      user: null,
+      loading: false,
+      isConfigured: true,
+      authError: null,
+      signInWithEmail,
+      signUpWithEmail: vi.fn(),
+      signInWithGoogle: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    const passwordInput = screen.getByLabelText(/^Password$/i) as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: /Show password/i }));
+    expect(passwordInput.type).toBe("text");
+
+    fireEvent.change(screen.getByLabelText(/Email address/i), {
+      target: { value: "alice@example.com" },
+    });
+    fireEvent.change(passwordInput, {
+      target: { value: "secret123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+
+    expect(await screen.findByText(/Verifying credentials/i)).toBeInTheDocument();
+    resolveSignIn();
   });
 });

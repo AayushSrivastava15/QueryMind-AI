@@ -59,6 +59,7 @@ describe("WorkspacesPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByRole("status", { name: /Loading workspaces/i })).toBeInTheDocument();
     expect(await screen.findByText("Default Workspace")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /New Workspace/i }));

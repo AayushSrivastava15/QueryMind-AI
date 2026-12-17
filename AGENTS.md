@@ -262,6 +262,7 @@ Keep controllers, application services, domain logic, and infrastructure respons
 - Keep components focused on a clear responsibility.
 - Separate API communication from presentation logic.
 - Handle loading, empty, error, and success states.
+  - Use shimmering `Skeleton` loaders (`src/components/ui/skeleton.tsx` / `.qm-skeleton`) that mimic the target layout for all page, route, and data-fetching loading states (reserve inline spinners for button submit actions only).
 - Validate forms and display understandable errors.
 - Do not expose secrets or privileged backend information.
 - Avoid unnecessary global state.

@@ -5,6 +5,7 @@ import { INTERACTIVE_DEMO_SCENARIOS } from "../../data/landingDemoData";
 import type { DemoQueryScenario } from "../../types/landing";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Skeleton } from "../ui/skeleton";
 import { ResultsTable } from "../visualizations/ResultsTable";
 import { SqlEditor } from "../visualizations/SqlEditor";
 
@@ -180,17 +181,40 @@ export function InteractiveDemo() {
               </span>
             </div>
 
-            <SqlEditor sql={activeOutput.sql} dialectLabel={activeOutput.dialectLabel} />
-
-            <div>
-              <div className="mb-2 flex items-center justify-between text-xs text-[#929CB2]">
-                <span>Sample Results ({activeOutput.rows.length} rows)</span>
-                <span className="font-[var(--font-mono)] text-[11px]">
-                  Tables: {activeOutput.referencedTables.join(", ")}
-                </span>
+            {isGenerating ? (
+              <div role="status" aria-busy="true" className="space-y-4">
+                <span className="sr-only">Generating SQL and preview results...</span>
+                <div className="rounded-xl border border-white/10 bg-[#080B12] p-4 space-y-2.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-5/6" />
+                  <Skeleton className="h-4 w-2/3" />
+                </div>
+                <div className="rounded-xl border border-white/10 bg-[#080B12] p-4 space-y-2.5">
+                  <div className="flex justify-between">
+                    <Skeleton className="h-3.5 w-32" />
+                    <Skeleton className="h-3.5 w-24" />
+                  </div>
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
               </div>
-              <ResultsTable columns={activeOutput.columns} rows={activeOutput.rows} />
-            </div>
+            ) : (
+              <>
+                <SqlEditor sql={activeOutput.sql} dialectLabel={activeOutput.dialectLabel} />
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-xs text-[#929CB2]">
+                    <span>Sample Results ({activeOutput.rows.length} rows)</span>
+                    <span className="font-[var(--font-mono)] text-[11px]">
+                      Tables: {activeOutput.referencedTables.join(", ")}
+                    </span>
+                  </div>
+                  <ResultsTable columns={activeOutput.columns} rows={activeOutput.rows} />
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -1,7 +1,8 @@
-import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { Route, Routes, useLocation } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppLayout } from "../components/layout/AppLayout";
+import { PageShellSkeleton } from "../components/ui/skeleton";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { LandingPage } from "../pages/LandingPage";
 
@@ -23,32 +24,87 @@ const NotFoundPage = lazy(() =>
 );
 
 function RouteFallback() {
+  return <PageShellSkeleton label="Loading page..." />;
+}
+
+function PageTransition({ children }: { children: ReactNode }) {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <>{children}</>;
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#080B12] text-[#929CB2]">
-      <Loader2 className="h-5 w-5 animate-spin text-[#8B7CFF]" />
-    </div>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
 export function AppRoutes() {
+  const location = useLocation();
+
   return (
     <Suspense fallback={<RouteFallback />}>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route
-          path="/workspaces"
-          element={
-            <RequireAuth>
-              <WorkspacesPage />
-            </RequireAuth>
-          }
-        />
-        <Route element={<AppLayout />}>
-          <Route path="/status" element={<FoundationHomePage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
+      <AnimatePresence
+        mode="wait"
+        initial={false}
+        onExitComplete={() => {
+          window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+        }}
+      >
+        <Routes location={location} key={location.pathname}>
+          <Route
+            path="/"
+            element={
+              <PageTransition>
+                <LandingPage />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/login"
+            element={
+              <PageTransition>
+                <LoginPage />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/workspaces"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <WorkspacesPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route element={<AppLayout />}>
+            <Route
+              path="/status"
+              element={
+                <PageTransition>
+                  <FoundationHomePage />
+                </PageTransition>
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <PageTransition>
+                  <NotFoundPage />
+                </PageTransition>
+              }
+            />
+          </Route>
+        </Routes>
+      </AnimatePresence>
     </Suspense>
   );
 }
