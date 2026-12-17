@@ -20,18 +20,37 @@ export class ApiClientError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<ApiResponse<T>> {
+interface RequestOptions {
+  body?: unknown;
+  token?: string;
+  signal?: AbortSignal;
+}
+
+async function apiRequest<T>(
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  path: string,
+  options: RequestOptions = {},
+): Promise<ApiResponse<T>> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${env.apiBaseUrl.replace(/\/$/, "")}${normalizedPath}`;
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
 
   let response: Response;
   try {
     response = await fetch(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-      },
-      signal,
+      method,
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
@@ -63,4 +82,32 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<Api
   }
 
   return payload;
+}
+
+export function apiGet<T>(
+  path: string,
+  signal?: AbortSignal,
+  token?: string,
+): Promise<ApiResponse<T>> {
+  return apiRequest<T>("GET", path, { signal, token });
+}
+
+export function apiPost<T>(
+  path: string,
+  body: unknown,
+  token?: string,
+): Promise<ApiResponse<T>> {
+  return apiRequest<T>("POST", path, { body, token });
+}
+
+export function apiPut<T>(
+  path: string,
+  body: unknown,
+  token?: string,
+): Promise<ApiResponse<T>> {
+  return apiRequest<T>("PUT", path, { body, token });
+}
+
+export function apiDelete<T>(path: string, token?: string): Promise<ApiResponse<T>> {
+  return apiRequest<T>("DELETE", path, { token });
 }

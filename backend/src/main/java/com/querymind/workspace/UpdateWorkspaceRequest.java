@@ -1,0 +1,18 @@
+package com.querymind.workspace;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+/**
+ * Validated request payload for updating a workspace.
+ */
+public record UpdateWorkspaceRequest(
+        @NotBlank(message = "Workspace name is required.")
+        @Size(max = 120, message = "Workspace name must not exceed 120 characters.")
+        String name,
+
+        @Pattern(regexp = "QUERYMIND_API|BYOK", message = "aiModePreference must be QUERYMIND_API or BYOK.")
+        String aiModePreference
+) {
+}

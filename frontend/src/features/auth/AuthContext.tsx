@@ -1,0 +1,241 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import type { User } from "firebase/auth";
+import { isFirebaseConfigured } from "../../config/env";
+import { getFirebaseAuth } from "../../lib/firebase";
+import { ApiClientError } from "../../services/apiClient";
+import { fetchUserProfile } from "../../services/workspaceApi";
+import type { UserProfile } from "../../types/api";
+
+export interface AuthContextValue {
+  user: User | null;
+  profile: UserProfile | null;
+  loading: boolean;
+  isConfigured: boolean;
+  authError: string | null;
+  getIdToken: () => Promise<string>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function formatAuthError(err: unknown): string {
+  if (err instanceof ApiClientError) {
+    return err.message;
+  }
+  if (err && typeof err === "object" && "code" in err) {
+    const code = String((err as { code: unknown }).code);
+    switch (code) {
+      case "auth/invalid-credential":
+      case "auth/wrong-password":
+      case "auth/user-not-found":
+        return "Invalid email or password.";
+      case "auth/email-already-in-use":
+        return "An account with this email already exists.";
+      case "auth/weak-password":
+        return "Password must be at least 6 characters.";
+      case "auth/popup-closed-by-user":
+        return "Sign-in popup was closed before completing.";
+      case "auth/too-many-requests":
+        return "Too many attempts. Please wait a moment and try again.";
+      default:
+        break;
+    }
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return "Authentication failed.";
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const syncBackendProfile = useCallback(async (firebaseUser: User, signal?: AbortSignal) => {
+    try {
+      const token = await firebaseUser.getIdToken();
+      const loaded = await fetchUserProfile(token, signal);
+      setProfile(loaded);
+      setAuthError(null);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setProfile(null);
+      setAuthError(formatAuthError(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    const controller = new AbortController();
+
+    void (async () => {
+      const auth = await getFirebaseAuth();
+      if (!active || !auth) {
+        if (active) setLoading(false);
+        return;
+      }
+      const { onAuthStateChanged } = await import("firebase/auth");
+      if (!active) return;
+
+      unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+        setUser(firebaseUser);
+        if (!firebaseUser) {
+          setProfile(null);
+          setAuthError(null);
+          setLoading(false);
+          return;
+        }
+        setLoading(true);
+        void syncBackendProfile(firebaseUser, controller.signal).finally(() => {
+          setLoading(false);
+        });
+      });
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+      unsubscribe?.();
+    };
+  }, [syncBackendProfile]);
+
+  const getIdToken = useCallback(async () => {
+    const auth = await getFirebaseAuth();
+    const currentUser = auth?.currentUser ?? user;
+    if (!currentUser) {
+      throw new Error("You must be signed in to perform this action.");
+    }
+    return currentUser.getIdToken();
+  }, [user]);
+
+  const requireAuthInstance = async () => {
+    const auth = await getFirebaseAuth();
+    if (!auth) {
+      throw new Error(
+        "Firebase is not configured. Add VITE_FIREBASE_* variables to frontend/.env.",
+      );
+    }
+    return auth;
+  };
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      const [auth, { signInWithEmailAndPassword }] = await Promise.all([
+        requireAuthInstance(),
+        import("firebase/auth"),
+      ]);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  }, []);
+
+  const signUpWithEmail = useCallback(async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      const [auth, { createUserWithEmailAndPassword }] = await Promise.all([
+        requireAuthInstance(),
+        import("firebase/auth"),
+      ]);
+      await createUserWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    try {
+      const [auth, { GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+        requireAuthInstance(),
+        import("firebase/auth"),
+      ]);
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const auth = await getFirebaseAuth();
+    if (auth) {
+      const { signOut: firebaseSignOut } = await import("firebase/auth");
+      await firebaseSignOut(auth);
+    }
+    setUser(null);
+    setProfile(null);
+    setAuthError(null);
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    if (!user) return;
+    await syncBackendProfile(user);
+  }, [user, syncBackendProfile]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      profile,
+      loading,
+      isConfigured: isFirebaseConfigured,
+      authError,
+      getIdToken,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+      refreshProfile,
+    }),
+    [
+      user,
+      profile,
+      loading,
+      authError,
+      getIdToken,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+      refreshProfile,
+    ],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used within an AuthProvider.");
+  }
+  return ctx;
+}

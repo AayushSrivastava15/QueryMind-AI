@@ -3,6 +3,7 @@ package com.querymind.common.exception;
 import com.querymind.common.api.ApiError;
 import com.querymind.common.api.ApiResponse;
 import com.querymind.common.config.CorrelationAndSecurityHeadersFilter;
+import com.querymind.workspace.WorkspaceAccessDeniedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -54,6 +55,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Malformed or incomplete request.", null, request);
+    }
+
+    @ExceptionHandler(WorkspaceAccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleWorkspaceAccessDenied(
+            WorkspaceAccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.FORBIDDEN, "FORBIDDEN", ex.getMessage(), null, request);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

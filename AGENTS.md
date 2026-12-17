@@ -269,6 +269,13 @@ Keep controllers, application services, domain logic, and infrastructure respons
 - Avoid unnecessary re-renders.
 - Make the application responsive and accessible.
 - Keep UI consistent with the existing design system.
+- Enforce Lighthouse performance & bundle hygiene across all pages:
+  - Use route-level code splitting (`React.lazy` + `Suspense`) for non-entry routes.
+  - Dynamically import heavy third-party SDKs (such as `firebase/app` and `firebase/auth`) so they never block or bloat the initial landing bundle.
+  - Keep production Vite JS chunks under 500 kB via `manualChunks` and lazy imports.
+  - Never add render-blocking external stylesheets or scripts in `index.html`.
+  - Keep above-the-fold Hero / LCP text and primary actions immediately visible (`opacity: 1`; never hide LCP elements behind `opacity: 0` animation delays).
+  - Run Lighthouse audits against the production build (`npm run build && npm run preview`), not the unbundled Vite dev server (`npm run dev`).
 
 Never use fake data to make a production dashboard appear functional.
 
