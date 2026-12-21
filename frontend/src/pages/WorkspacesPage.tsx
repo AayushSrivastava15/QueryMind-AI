@@ -10,30 +10,38 @@ import {
   FolderKanban,
   KeyRound,
   Layers,
+  LayoutGrid,
   Loader2,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   Server,
+  Settings,
+  ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import { CommandPalette, isMacPlatform } from "../components/app/CommandPalette";
 import { UserProfileMenu } from "../components/app/UserProfileMenu";
 import { QueryMindLogo } from "../components/brand/QueryMindLogo";
-import { ThemeSegmentedControl } from "../components/theme/ThemeToggle";
 import { Badge } from "../components/ui/badge";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Dialog, DialogContent } from "../components/ui/dialog";
+import { Select } from "../components/ui/select";
 import { WorkspacesSkeleton } from "../components/ui/skeleton";
 import { useAuth } from "../features/auth/AuthContext";
 import { ApiClientError } from "../services/apiClient";
+import { listConnections } from "../services/studioApi";
 import {
   createWorkspace,
   deleteWorkspace,
   listWorkspaces,
   updateWorkspace,
 } from "../services/workspaceApi";
-import type { AiModePreference, WorkspaceDto } from "../types/api";
+import type { AiModePreference, ConnectionDto, WorkspaceDto } from "../types/api";
 
 const AI_MODE_LABELS: Record<AiModePreference, string> = {
   QUERYMIND_API: "QueryMind API",
@@ -46,12 +54,33 @@ export function WorkspacesPage() {
   const { authError, getIdToken } = useAuth();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
+  const [connectionsByWorkspace, setConnectionsByWorkspace] = useState<
+    Record<string, ConnectionDto[]>
+  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [modeFilter, setModeFilter] = useState<"ALL" | AiModePreference>("ALL");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem("qm-workspaces-sidebar-open");
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleDesktopSidebar = useCallback((next: boolean) => {
+    setDesktopSidebarOpen(next);
+    try {
+      window.localStorage.setItem("qm-workspaces-sidebar-open", String(next));
+    } catch {
+      // ignore storage failures
+    }
+  }, []);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<WorkspaceDto | null>(null);
@@ -83,6 +112,23 @@ export function WorkspacesPage() {
       const token = await getIdToken();
       const items = await listWorkspaces(token, signal);
       setWorkspaces(items);
+
+      // Load real per-workspace connection counts without blocking the workspace grid.
+      void Promise.allSettled(
+        items.map(async (ws) => {
+          const conns = await listConnections(token, ws.id, signal);
+          return [ws.id, conns] as const;
+        }),
+      ).then((results) => {
+        if (signal?.aborted) return;
+        const map: Record<string, ConnectionDto[]> = {};
+        for (const r of results) {
+          if (r.status === "fulfilled") {
+            map[r.value[0]] = r.value[1];
+          }
+        }
+        setConnectionsByWorkspace(map);
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
@@ -106,8 +152,12 @@ export function WorkspacesPage() {
   const stats = useMemo(() => {
     const managedCount = workspaces.filter((w) => w.aiModePreference === "QUERYMIND_API").length;
     const byokCount = workspaces.filter((w) => w.aiModePreference === "BYOK").length;
-    return { total: workspaces.length, managedCount, byokCount };
-  }, [workspaces]);
+    const totalConnections = Object.values(connectionsByWorkspace).reduce(
+      (sum, list) => sum + list.length,
+      0,
+    );
+    return { total: workspaces.length, managedCount, byokCount, totalConnections };
+  }, [workspaces, connectionsByWorkspace]);
 
   const filteredWorkspaces = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -208,17 +258,175 @@ export function WorkspacesPage() {
     }
   }
 
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[var(--qm-bg-secondary)]">
+      {/* Brand Header */}
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--qm-border)] px-4">
+        <Link to="/" className="min-w-0">
+          <QueryMindLogo size="sm" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => {
+            toggleDesktopSidebar(false);
+            setMobileNavOpen(false);
+          }}
+          aria-label="Collapse sidebar"
+          title="Collapse sidebar"
+          className="rounded-md p-1.5 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
+        >
+          <PanelLeftClose className="hidden h-4 w-4 lg:block" />
+          <X className="h-4 w-4 lg:hidden" />
+        </button>
+      </div>
+
+      {/* Primary action */}
+      <div className="shrink-0 p-3">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileNavOpen(false);
+            openCreateDialog();
+          }}
+          className="flex w-full items-center justify-between rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)] transition-colors hover:border-[var(--qm-accent)] cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Plus className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+            New Workspace
+          </span>
+        </button>
+      </div>
+
+      {/* Scrollable sidebar nav */}
+      <div className="flex-1 space-y-5 overflow-y-auto px-3 pb-3">
+        <nav aria-label="Workspace navigation" className="space-y-1">
+          <p className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
+            Navigation
+          </p>
+          <Link
+            to="/workspaces"
+            onClick={() => setMobileNavOpen(false)}
+            aria-current="page"
+            className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-accent)]/40 bg-[var(--qm-accent-soft)] px-3 py-2 text-sm font-medium text-[var(--qm-text)]"
+          >
+            <LayoutGrid className="h-4 w-4 text-[var(--qm-accent)]" />
+            Workspaces
+          </Link>
+          <Link
+            to="/settings"
+            onClick={() => setMobileNavOpen(false)}
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
+          >
+            <Settings className="h-4 w-4 text-[var(--qm-text-muted)]" />
+            Settings
+          </Link>
+          <Link
+            to="/settings?tab=security"
+            onClick={() => setMobileNavOpen(false)}
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
+          >
+            <KeyRound className="h-4 w-4 text-[var(--qm-text-muted)]" />
+            API Key Vault
+          </Link>
+          <Link
+            to="/status"
+            onClick={() => setMobileNavOpen(false)}
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
+          >
+            <Server className="h-4 w-4 text-[var(--qm-text-muted)]" />
+            System Status
+          </Link>
+        </nav>
+
+        {workspaces.length > 0 ? (
+          <div className="space-y-1 border-t border-[var(--qm-border)] pt-4">
+            <p className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
+              Quick Open
+            </p>
+            {workspaces.map((ws) => (
+              <Link
+                key={ws.id}
+                to={`/workspaces/${ws.id}`}
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  try {
+                    window.localStorage.setItem(LAST_WORKSPACE_KEY, ws.id);
+                  } catch {
+                    // ignore storage failures
+                  }
+                }}
+                className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
+              >
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <Database className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
+                  <span className="truncate">{ws.name}</span>
+                </span>
+                <ArrowRight className="h-3 w-3 shrink-0 opacity-60" />
+              </Link>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {/* Bottom account/profile menu */}
+      <div className="shrink-0 border-t border-[var(--qm-border)] p-2.5">
+        <UserProfileMenu compact placement="top" />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-[var(--qm-bg)] text-[var(--qm-text)]">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-[var(--qm-border)] bg-[var(--qm-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <Link to="/" className="shrink-0">
-              <QueryMindLogo />
-            </Link>
-            <span className="hidden h-4 w-px bg-[var(--qm-border)] sm:block" aria-hidden="true" />
-            <span className="hidden text-xs font-medium text-[var(--qm-text-secondary)] sm:inline">
+    <div className="flex h-full w-full overflow-hidden bg-[var(--qm-bg)] text-[var(--qm-text)]">
+      {/* Desktop Full-Height Collapsible Sidebar */}
+      <aside
+        aria-label="Workspaces sidebar"
+        className={`hidden h-full shrink-0 border-r border-[var(--qm-border)] transition-[width] duration-200 lg:block ${
+          desktopSidebarOpen ? "w-[272px]" : "w-0 overflow-hidden border-r-0"
+        }`}
+      >
+        <div className="h-full w-[272px]">{sidebarContent}</div>
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar */}
+      {mobileNavOpen ? (
+        <div className="fixed inset-0 z-40 flex lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation backdrop"
+            className="fixed inset-0 bg-[var(--qm-backdrop)]"
+          />
+          <aside className="relative z-10 h-full w-[272px] max-w-[85vw] border-r border-[var(--qm-border)]">
+            {sidebarContent}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Right Full-Width Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--qm-border)] bg-[var(--qm-surface)] px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] lg:hidden cursor-pointer"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            {!desktopSidebarOpen ? (
+              <button
+                type="button"
+                onClick={() => toggleDesktopSidebar(true)}
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+                className="hidden rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] lg:inline-flex cursor-pointer"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+            ) : null}
+            <span className="truncate text-sm font-semibold text-[var(--qm-text)]">
               Workspace Dashboard
             </span>
           </div>
@@ -227,60 +435,56 @@ export function WorkspacesPage() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden items-center gap-2 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2.5 py-1 text-xs text-[var(--qm-text-secondary)] transition-colors hover:border-[var(--qm-border-strong)] hover:text-[var(--qm-text)] md:inline-flex cursor-pointer"
+              className="hidden items-center gap-2 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-1.5 text-xs text-[var(--qm-text-secondary)] transition-colors hover:border-[var(--qm-border-strong)] hover:text-[var(--qm-text)] md:inline-flex cursor-pointer"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Quick jump</span>
-              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1 font-mono text-[10px]">
+              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5 font-mono text-xs">
                 {modKey}+K
               </kbd>
             </button>
 
-            <Link
-              to="/status"
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-              title="System status"
-            >
-              <Server className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Status</span>
-            </Link>
-
-            <ThemeSegmentedControl className="hidden sm:inline-flex" />
-
-            <UserProfileMenu />
+            <Button variant="primary" size="sm" onClick={openCreateDialog}>
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Workspace</span>
+            </Button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Heading row */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--qm-text)]">
-              Workspaces
-            </h1>
-            <p className="mt-1 max-w-xl text-sm text-[var(--qm-text-secondary)]">
-              Isolated environments for Oracle and PostgreSQL connections, AI provider mode,
-              AST governance approvals, and query sessions.
-            </p>
+        <main className="flex-1 overflow-y-auto px-4 py-7 sm:px-6 lg:px-10">
+          {/* Heading row */}
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--qm-text)]">
+                Workspaces
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm text-[var(--qm-text-secondary)]">
+                Isolated environments for Oracle and PostgreSQL connections, AI provider mode,
+                AST governance approvals, and query sessions.
+              </p>
+            </div>
           </div>
-          <Button variant="primary" size="md" onClick={openCreateDialog} className="shrink-0">
-            <Plus className="h-4 w-4" />
-            New Workspace
-          </Button>
-        </div>
 
         {/* Real statistics strip + search/filter */}
         {!loading && workspaces.length > 0 ? (
           <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="grid grid-cols-3 gap-2.5 sm:flex sm:items-center">
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
               <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
                 <Layers className="h-4 w-4 text-[var(--qm-accent)]" />
                 <div>
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.total}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--qm-text-secondary)]">Total</div>
+                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">Workspaces</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
+                <Server className="h-4 w-4 text-[var(--qm-accent)]" />
+                <div>
+                  <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
+                    {stats.totalConnections}
+                  </div>
+                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">Connections</div>
                 </div>
               </div>
               <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
@@ -289,7 +493,7 @@ export function WorkspacesPage() {
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.managedCount}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--qm-text-secondary)]">Managed API</div>
+                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">Managed API</div>
                 </div>
               </div>
               <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
@@ -298,7 +502,7 @@ export function WorkspacesPage() {
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.byokCount}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--qm-text-secondary)]">BYOK</div>
+                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">BYOK</div>
                 </div>
               </div>
             </div>
@@ -385,7 +589,7 @@ export function WorkspacesPage() {
             </Button>
           </Card>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredWorkspaces.map((workspace) => (
               <Card
                 key={workspace.id}
@@ -411,7 +615,7 @@ export function WorkspacesPage() {
 
                   <div className="mt-3.5 flex items-center justify-between gap-2 rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2.5 py-1.5">
                     <span
-                      className="truncate font-mono text-[11px] text-[var(--qm-text-secondary)]"
+                      className="truncate font-mono text-xs text-[var(--qm-text-secondary)]"
                       title={workspace.id}
                     >
                       {workspace.id}
@@ -429,6 +633,39 @@ export function WorkspacesPage() {
                         <Copy className="h-3.5 w-3.5" />
                       )}
                     </button>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {(() => {
+                      const conns = connectionsByWorkspace[workspace.id];
+                      if (!conns) {
+                        return (
+                          <span className="text-xs text-[var(--qm-text-muted)]">
+                            Loading connections…
+                          </span>
+                        );
+                      }
+                      if (conns.length === 0) {
+                        return (
+                          <Badge variant="default">0 connections</Badge>
+                        );
+                      }
+                      const oracleCount = conns.filter((c) => c.engine === "ORACLE").length;
+                      const pgCount = conns.filter((c) => c.engine === "POSTGRESQL").length;
+                      return (
+                        <>
+                          <Badge variant="accent">
+                            {conns.length} {conns.length === 1 ? "connection" : "connections"}
+                          </Badge>
+                          {oracleCount > 0 ? (
+                            <Badge variant="default">{oracleCount} Oracle</Badge>
+                          ) : null}
+                          {pgCount > 0 ? (
+                            <Badge variant="teal">{pgCount} PostgreSQL</Badge>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <p className="mt-2.5 text-xs text-[var(--qm-text-secondary)]">
@@ -500,7 +737,34 @@ export function WorkspacesPage() {
             ) : null}
           </div>
         )}
-      </main>
+
+        {/* Governance & Audit quick strip */}
+        {!loading && workspaces.length > 0 ? (
+          <Card className="mt-8 flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--qm-border)] bg-[var(--qm-success-soft)] text-[var(--qm-success)]">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--qm-text)]">
+                  Governance &amp; Audit History
+                </h2>
+                <p className="mt-0.5 max-w-2xl text-sm text-[var(--qm-text-secondary)]">
+                  Every SQL statement is AST-validated before execution. Review immutable API key usage events in Settings or inspect session policy decisions inside Query Studio.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/settings?tab=security"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Key Vault &amp; Audit
+            </Link>
+          </Card>
+        ) : null}
+        </main>
+      </div>
 
       <CommandPalette
         open={paletteOpen}
@@ -549,15 +813,23 @@ export function WorkspacesPage() {
               >
                 AI provider mode
               </label>
-              <select
+              <Select<AiModePreference>
                 id="workspace-ai-mode"
                 value={aiModeInput}
-                onChange={(e) => setAiModeInput(e.target.value as AiModePreference)}
-                className="qm-input px-3 py-2"
-              >
-                <option value="QUERYMIND_API">QueryMind API (Managed)</option>
-                <option value="BYOK">BYOK (Bring Your Own Key)</option>
-              </select>
+                onValueChange={setAiModeInput}
+                options={[
+                  {
+                    value: "QUERYMIND_API",
+                    label: "QueryMind API (Managed)",
+                    description: "Uses platform-managed provider credentials",
+                  },
+                  {
+                    value: "BYOK",
+                    label: "BYOK (Bring Your Own Key)",
+                    description: "Uses your encrypted Gemini or OpenAI-compatible key",
+                  },
+                ]}
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

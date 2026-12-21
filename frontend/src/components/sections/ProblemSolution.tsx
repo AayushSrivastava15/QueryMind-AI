@@ -46,7 +46,7 @@ export function ProblemSolution() {
                 <Clock className="h-4 w-4 text-amber-300/80" />
                 Traditional Workflow
               </span>
-              <span className="rounded-full border border-white/10 bg-[#080B12] px-2.5 py-0.5 text-[11px] text-[#929CB2]">
+              <span className="rounded-full border border-white/10 bg-[#080B12] px-2.5 py-0.5 text-xs text-[#929CB2]">
                 Manual &amp; Error-Prone
               </span>
             </div>
@@ -86,7 +86,7 @@ export function ProblemSolution() {
                 <CheckCircle2 className="h-4 w-4 text-[#39D5C8]" />
                 QueryMind Workflow
               </span>
-              <span className="rounded-full border border-[#39D5C8]/35 bg-[#39D5C8]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#39D5C8]">
+              <span className="rounded-full border border-[#39D5C8]/35 bg-[#39D5C8]/12 px-2.5 py-0.5 text-xs font-medium text-[#39D5C8]">
                 Guided &amp; Validated
               </span>
             </div>

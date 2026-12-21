@@ -91,7 +91,7 @@ export function Features() {
                     </div>
 
                     {feature.previewSnippet ? (
-                      <div className="rounded-lg border border-white/8 bg-[#080B12] px-3 py-2 font-[var(--font-mono)] text-[11px] text-[#B8A8FF]">
+                      <div className="rounded-lg border border-white/8 bg-[#080B12] px-3 py-2 font-[var(--font-mono)] text-xs text-[#B8A8FF]">
                         {feature.previewSnippet}
                       </div>
                     ) : null}

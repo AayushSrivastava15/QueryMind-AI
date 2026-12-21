@@ -4,7 +4,10 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppLayout } from "../components/layout/AppLayout";
 import { PageShellSkeleton } from "../components/ui/skeleton";
 import { RequireAuth } from "../features/auth/RequireAuth";
+import { getDesktopBridge } from "../config/env";
+import { useAuth } from "../features/auth/AuthContext";
 import { LandingPage } from "../pages/LandingPage";
+import { Navigate } from "react-router-dom";
 
 const LoginPage = lazy(() =>
   import("../pages/LoginPage").then((m) => ({ default: m.LoginPage })),
@@ -46,6 +49,7 @@ function PageTransition({ children }: { children: ReactNode }) {
 
   return (
     <motion.div
+      className="h-full"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
@@ -54,6 +58,19 @@ function PageTransition({ children }: { children: ReactNode }) {
       {children}
     </motion.div>
   );
+}
+
+function RootEntry() {
+  const isDesktop = Boolean(getDesktopBridge());
+  const { user, isLocalSession, loading } = useAuth();
+
+  if (!isDesktop) {
+    return <LandingPage />;
+  }
+  if (loading) {
+    return <RouteFallback />;
+  }
+  return <Navigate to={user || isLocalSession ? "/workspaces" : "/login"} replace />;
 }
 
 export function AppRoutes() {
@@ -73,7 +90,7 @@ export function AppRoutes() {
             path="/"
             element={
               <PageTransition>
-                <LandingPage />
+                <RootEntry />
               </PageTransition>
             }
           />

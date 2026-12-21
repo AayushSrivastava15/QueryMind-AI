@@ -40,7 +40,7 @@ import org.springframework.util.StringUtils;
 @Service
 public class QueryGenerationService {
 
-    private static final int MAX_CONTEXT_TURNS = 3;
+    private static final int MAX_CONTEXT_TURNS = 6;
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {};
 
     private final WorkspaceService workspaceService;
@@ -323,12 +323,15 @@ public class QueryGenerationService {
         DatabaseConnectionEntity conn = connectionService.requireWorkspaceConnection(ctx, workspaceId, connectionId);
         QuerySessionEntity session = requireConnectionBoundSession(workspaceId, connectionId, sessionId);
 
-        SchemaGraph graph = schemaService.getSchema(ctx, workspaceId, connectionId);
-        SchemaSlice slice = schemaService.retrieveRelevantSlice(ctx, workspaceId, connectionId, request.prompt());
-        String sanitizedError = errorSanitizer.sanitize(request.errorFeedback());
-
         List<GeneratedQueryEntity> history = queryRepository.findAllBySessionIdOrderByCreatedAtAsc(sessionId);
         List<PromptBuilder.ConversationTurn> recentTurns = extractRecentTurns(history);
+
+        // Combine current prompt with recent referenced tables so short follow-ups ("show me all")
+        // keep the active table in <schema_slice> while still pulling any newly mentioned tables.
+        String retrievalQuery = buildContextAwareRetrievalQuery(request.prompt(), recentTurns);
+        SchemaGraph graph = schemaService.getSchema(ctx, workspaceId, connectionId);
+        SchemaSlice slice = schemaService.retrieveRelevantSlice(ctx, workspaceId, connectionId, retrievalQuery);
+        String sanitizedError = errorSanitizer.sanitize(request.errorFeedback());
 
         String systemPrompt = promptBuilder.buildSystemPrompt(conn.getEngine());
         String userPrompt = promptBuilder.buildUserPrompt(slice, recentTurns, request.prompt().trim(), sanitizedError);
@@ -483,6 +486,24 @@ public class QueryGenerationService {
         return session;
     }
 
+    private String buildContextAwareRetrievalQuery(
+            String currentPrompt,
+            List<PromptBuilder.ConversationTurn> recentTurns
+    ) {
+        if (recentTurns.isEmpty()) {
+            return currentPrompt;
+        }
+        StringBuilder combined = new StringBuilder(currentPrompt);
+        int start = Math.max(0, recentTurns.size() - 2);
+        for (int i = start; i < recentTurns.size(); i++) {
+            PromptBuilder.ConversationTurn turn = recentTurns.get(i);
+            if (!turn.referencedTables().isEmpty()) {
+                combined.append(' ').append(String.join(" ", turn.referencedTables()));
+            }
+        }
+        return combined.toString();
+    }
+
     private List<PromptBuilder.ConversationTurn> extractRecentTurns(List<GeneratedQueryEntity> history) {
         if (history.isEmpty()) {
             return List.of();
@@ -491,7 +512,11 @@ public class QueryGenerationService {
         List<PromptBuilder.ConversationTurn> turns = new ArrayList<>();
         for (int i = start; i < history.size(); i++) {
             GeneratedQueryEntity q = history.get(i);
-            turns.add(new PromptBuilder.ConversationTurn(q.getPromptText(), q.getCandidateSql()));
+            turns.add(new PromptBuilder.ConversationTurn(
+                    q.getPromptText(),
+                    q.getCandidateSql(),
+                    readJsonList(q.getReferencedTablesJson())
+            ));
         }
         return turns;
     }

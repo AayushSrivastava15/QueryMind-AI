@@ -17,6 +17,7 @@ import {
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent } from "../ui/dialog";
+import { Select } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
@@ -323,7 +324,7 @@ export function ByokVaultDialog({
                               {isRevoked ? "REVOKED" : cred.active ? "ACTIVE DEFAULT" : "STANDBY"}
                             </Badge>
                           </div>
-                          <p className="mt-1 font-mono text-[11px] text-[var(--qm-text-secondary)]">
+                          <p className="mt-1 font-mono text-xs text-[var(--qm-text-secondary)]">
                             {cred.providerType} · {cred.modelName} ·{" "}
                             <span className="text-[var(--qm-text)]">{cred.maskedHint}</span>
                           </p>
@@ -380,7 +381,7 @@ export function ByokVaultDialog({
                         </div>
                       </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--qm-border)] pt-2.5 text-[11px] sm:grid-cols-4">
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--qm-border)] pt-2.5 text-xs sm:grid-cols-4">
                         <div>
                           <span className="flex items-center gap-1 text-[var(--qm-text-secondary)]">
                             <Clock className="h-3 w-3" /> Uptime
@@ -460,19 +461,26 @@ export function ByokVaultDialog({
                     <label htmlFor="vault-provider" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
                       Provider Type
                     </label>
-                    <select
+                    <Select<ByokProviderType>
                       id="vault-provider"
                       value={providerType}
-                      onChange={(e) => {
-                        const next = e.target.value as ByokProviderType;
+                      onValueChange={(next) => {
                         setProviderType(next);
                         setModelName(next === "GEMINI" ? "gemini-2.5-flash" : "gpt-4o-mini");
                       }}
-                      className="qm-input px-3 py-1.5"
-                    >
-                      <option value="GEMINI">Google Gemini (:generateContent)</option>
-                      <option value="OPENAI_COMPATIBLE">OpenAI-Compatible (/chat/completions)</option>
-                    </select>
+                      options={[
+                        {
+                          value: "GEMINI",
+                          label: "Google Gemini (:generateContent)",
+                          description: "Native Gemini API endpoint",
+                        },
+                        {
+                          value: "OPENAI_COMPATIBLE",
+                          label: "OpenAI-Compatible (/chat/completions)",
+                          description: "OpenAI, Azure, Groq, or custom compatible APIs",
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -521,7 +529,7 @@ export function ByokVaultDialog({
                     placeholder={providerType === "GEMINI" ? "AIza..." : "sk-..."}
                     className="qm-input px-3 py-1.5"
                   />
-                  <p className="mt-1 text-[11px] text-[var(--qm-text-muted)]">
+                  <p className="mt-1 text-xs text-[var(--qm-text-muted)]">
                     Encrypted immediately on the backend with AES-256-GCM bound to this workspace ID.
                   </p>
                 </div>
@@ -594,7 +602,7 @@ export function ByokVaultDialog({
                     </div>
                   </div>
 
-                  <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3 py-2 text-[11px]">
+                  <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3 py-2 text-xs">
                     <span className="text-[var(--qm-text-secondary)]">SHA-256 Fingerprint: </span>
                     <span className="font-mono text-[var(--qm-text)] break-all">
                       {history.credential.keyFingerprint}
@@ -616,7 +624,7 @@ export function ByokVaultDialog({
                             <span className="font-medium text-[var(--qm-text)]">
                               {EVENT_LABELS[ev.eventType] ?? ev.eventType}
                             </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--qm-text-secondary)]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-[var(--qm-text-secondary)]">
                               {ev.modelName ? <span>{ev.modelName}</span> : null}
                               {ev.latencyMs !== null ? <span>{ev.latencyMs}ms</span> : null}
                               {ev.errorCode ? (
@@ -628,7 +636,7 @@ export function ByokVaultDialog({
                             <Badge variant={ev.outcome === "SUCCEEDED" ? "teal" : "amber"}>
                               {ev.outcome}
                             </Badge>
-                            <span className="text-[10px] text-[var(--qm-text-secondary)]">
+                            <span className="text-xs text-[var(--qm-text-secondary)]">
                               {new Date(ev.createdAt).toLocaleString()}
                             </span>
                           </div>

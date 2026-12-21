@@ -1,4 +1,4 @@
-import { env } from "../config/env";
+import { getApiBaseUrl } from "../config/env";
 import type { ApiResponse } from "../types/api";
 
 export class ApiClientError extends Error {
@@ -32,7 +32,7 @@ async function apiRequest<T>(
   options: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${env.apiBaseUrl.replace(/\/$/, "")}${normalizedPath}`;
+  const url = `${getApiBaseUrl().replace(/\/$/, "")}${normalizedPath}`;
 
   const headers: Record<string, string> = {
     Accept: "application/json",

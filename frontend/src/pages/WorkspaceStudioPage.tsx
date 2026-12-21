@@ -4,10 +4,14 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUpDown,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CornerDownLeft,
   Database,
   Download,
   Eye,
@@ -39,10 +43,10 @@ import { CommandPalette, isMacPlatform } from "../components/app/CommandPalette"
 import { UserProfileMenu } from "../components/app/UserProfileMenu";
 import { QueryMindLogo } from "../components/brand/QueryMindLogo";
 import { ByokVaultDialog } from "../components/studio/ByokVaultDialog";
-import { ThemeCycleButton } from "../components/theme/ThemeToggle";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent } from "../components/ui/dialog";
+import { Select } from "../components/ui/select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { SqlEditor } from "../components/visualizations/SqlEditor";
@@ -90,6 +94,7 @@ import type {
 } from "../types/api";
 
 const SIDEBAR_STORAGE_KEY = "qm-studio-sidebar-open";
+const SIDEBAR_WIDE_STORAGE_KEY = "qm-studio-sidebar-wide";
 
 export function WorkspaceStudioPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
@@ -97,6 +102,7 @@ export function WorkspaceStudioPage() {
   const prefersReducedMotion = useReducedMotion();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLElement>(null);
+  const promptInputRef = useRef<HTMLTextAreaElement>(null);
   const modKey = isMacPlatform() ? "Cmd" : "Ctrl";
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [probeHovered, setProbeHovered] = useState(false);
@@ -117,6 +123,13 @@ export function WorkspaceStudioPage() {
       return saved === null ? true : saved === "true";
     } catch {
       return true;
+    }
+  });
+  const [desktopSidebarWide, setDesktopSidebarWide] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_WIDE_STORAGE_KEY) === "true";
+    } catch {
+      return false;
     }
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -191,6 +204,7 @@ export function WorkspaceStudioPage() {
   const [connSaving, setConnSaving] = useState(false);
   const [connTesting, setConnTesting] = useState(false);
   const [probeMessage, setProbeMessage] = useState<ConnectionProbeResult | null>(null);
+  const [connectionVerified, setConnectionVerified] = useState(false);
 
   const activeConnection = connections.find((c) => c.id === activeConnectionId) ?? null;
 
@@ -430,6 +444,7 @@ export function WorkspaceStudioPage() {
     setConnPassword("");
     setConnFormError(null);
     setProbeMessage(null);
+    setConnectionVerified(false);
     setConnDialogOpen(true);
   }
 
@@ -448,6 +463,7 @@ export function WorkspaceStudioPage() {
     setConnPassword("");
     setConnFormError(null);
     setProbeMessage(null);
+    setConnectionVerified(true);
     setConnDialogOpen(true);
   }
 
@@ -478,6 +494,7 @@ export function WorkspaceStudioPage() {
   async function handleTestAdHoc() {
     setConnFormError(null);
     setProbeMessage(null);
+    setConnectionVerified(false);
     const payload = buildConnectionPayload();
     if (!payload) return;
 
@@ -486,7 +503,9 @@ export function WorkspaceStudioPage() {
       const token = await getIdToken();
       const result = await testAdHocConnection(token, workspaceId, payload);
       setProbeMessage(result);
+      setConnectionVerified(Boolean(result.reachable));
     } catch (err) {
+      setConnectionVerified(false);
       setConnFormError(err instanceof Error ? err.message : "Connectivity test failed.");
     } finally {
       setConnTesting(false);
@@ -496,6 +515,11 @@ export function WorkspaceStudioPage() {
   async function handleSaveConnection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setConnFormError(null);
+
+    if (!editingConn && !connectionVerified) {
+      setConnFormError("Please run 'Test Connection' and verify connectivity before saving.");
+      return;
+    }
 
     if (editingConn) {
       const portNum = Number(connPort);
@@ -882,18 +906,37 @@ export function WorkspaceStudioPage() {
         <Link to="/workspaces" className="min-w-0">
           <QueryMindLogo size="sm" />
         </Link>
-        <button
-          type="button"
-          onClick={() => {
-            toggleDesktopSidebar(false);
-            setMobileSidebarOpen(false);
-          }}
-          aria-label="Collapse sidebar"
-          className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
-        >
-          <PanelLeftClose className="hidden h-4 w-4 lg:block" />
-          <X className="h-4 w-4 lg:hidden" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !desktopSidebarWide;
+              setDesktopSidebarWide(next);
+              try {
+                window.localStorage.setItem(SIDEBAR_WIDE_STORAGE_KEY, String(next));
+              } catch {
+                // ignore storage failures
+              }
+            }}
+            aria-label={desktopSidebarWide ? "Narrow sidebar" : "Widen sidebar"}
+            title={desktopSidebarWide ? "Switch to standard width" : "Widen sidebar for long table names"}
+            className="hidden rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] lg:block cursor-pointer"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              toggleDesktopSidebar(false);
+              setMobileSidebarOpen(false);
+            }}
+            aria-label="Collapse sidebar"
+            className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
+          >
+            <PanelLeftClose className="hidden h-4 w-4 lg:block" />
+            <X className="h-4 w-4 lg:hidden" />
+          </button>
+        </div>
       </div>
 
       {/* New Chat button — opens an unsaved draft until first message sets its name */}
@@ -915,13 +958,13 @@ export function WorkspaceStudioPage() {
       {/* Database Connections */}
       <div className="shrink-0 border-b border-[var(--qm-border)] px-3 pb-3">
         <div className="mb-2 flex items-center justify-between px-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
             Connections ({connections.length})
           </span>
           <button
             type="button"
             onClick={openNewConnectionModal}
-            className="text-[11px] font-medium text-[var(--qm-accent)] hover:underline cursor-pointer"
+            className="text-xs font-medium text-[var(--qm-accent)] hover:underline cursor-pointer"
           >
             + Add
           </button>
@@ -953,16 +996,16 @@ export function WorkspaceStudioPage() {
                       <span className="truncate text-xs font-semibold text-[var(--qm-text)]">
                         {conn.label}
                       </span>
-                      <Badge variant={selected ? "accent" : "default"} className="font-mono text-[9px] px-1.5 py-0">
+                      <Badge variant={selected ? "accent" : "default"} className="font-mono text-xs px-1.5 py-0">
                         {conn.engine}
                       </Badge>
                     </div>
-                    <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--qm-text-secondary)]">
+                    <p className="mt-0.5 truncate font-mono text-xs text-[var(--qm-text-secondary)]">
                       {conn.host}:{conn.port}/{conn.databaseOrService}
                     </p>
                   </button>
 
-                  <div className="mt-2 flex items-center justify-between border-t border-[var(--qm-border)] pt-1.5 text-[10px]">
+                  <div className="mt-2 flex items-center justify-between border-t border-[var(--qm-border)] pt-1.5 text-xs">
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
@@ -1146,23 +1189,53 @@ export function WorkspaceStudioPage() {
             {activeConnection ? (
               <div className="flex shrink-0 items-center gap-1.5">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--qm-text-muted)]" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--qm-text-muted)]" />
                   <input
                     type="search"
                     aria-label="Filter schema tables"
                     value={schemaSearch}
                     onChange={(e) => setSchemaSearch(e.target.value)}
                     placeholder="Filter tables..."
-                    className="qm-input py-1 pl-7 pr-2 text-xs"
+                    className="qm-input py-1.5 pl-8 pr-2 text-xs"
                   />
                 </div>
+                {filteredTables.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allExpanded = filteredTables.every(
+                        (tbl) => expandedTables[`${tbl.schemaName || ""}.${tbl.tableName}`],
+                      );
+                      if (allExpanded) {
+                        setExpandedTables({});
+                      } else {
+                        const next: Record<string, boolean> = {};
+                        for (const tbl of filteredTables) {
+                          next[`${tbl.schemaName || ""}.${tbl.tableName}`] = true;
+                        }
+                        setExpandedTables(next);
+                      }
+                    }}
+                    aria-label="Toggle expand all tables"
+                    title="Expand or collapse all tables"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
+                  >
+                    {filteredTables.every(
+                      (tbl) => expandedTables[`${tbl.schemaName || ""}.${tbl.tableName}`],
+                    ) ? (
+                      <ChevronsDownUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronsUpDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => void handleRefreshSchema()}
                   disabled={schemaLoading}
                   aria-label="Refresh schema"
                   title="Refresh schema"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${schemaLoading ? "animate-spin" : ""}`} />
                 </button>
@@ -1211,7 +1284,7 @@ export function WorkspaceStudioPage() {
                           onClick={() =>
                             setExpandedTables((prev) => ({ ...prev, [key]: !open }))
                           }
-                          className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs font-medium text-[var(--qm-text)] hover:bg-[var(--qm-surface-elevated)] cursor-pointer"
+                          className="flex w-full items-center justify-between px-2.5 py-2 text-left text-[13px] font-medium text-[var(--qm-text)] hover:bg-[var(--qm-surface-elevated)] cursor-pointer"
                         >
                           <span className="inline-flex min-w-0 items-center gap-1.5">
                             {open ? (
@@ -1222,7 +1295,7 @@ export function WorkspaceStudioPage() {
                             <Table2 className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
                             <span className="truncate">{tbl.tableName}</span>
                           </span>
-                          <span className="ml-2 shrink-0 font-mono text-[10px] text-[var(--qm-text-muted)]">
+                          <span className="ml-2 shrink-0 rounded bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--qm-text-secondary)]">
                             {tbl.columns.length}c
                           </span>
                         </button>
@@ -1232,17 +1305,17 @@ export function WorkspaceStudioPage() {
                             {tbl.columns.map((col) => (
                               <div
                                 key={col.name}
-                                className="flex items-center justify-between gap-2 font-mono text-[11px]"
+                                className="flex items-center justify-between gap-2 font-mono text-xs"
                               >
                                 <span className="truncate text-[var(--qm-text)]">
                                   {col.name}
                                   {col.primaryKey ? (
-                                    <span className="ml-1 text-[9px] font-semibold text-[var(--qm-success)]">
+                                    <span className="ml-1 text-xs font-semibold text-[var(--qm-success)]">
                                       PK
                                     </span>
                                   ) : null}
                                 </span>
-                                <span className="shrink-0 text-[10px] text-[var(--qm-text-muted)]">
+                                <span className="shrink-0 text-xs text-[var(--qm-text-muted)]">
                                   {col.dataType}
                                 </span>
                               </div>
@@ -1252,7 +1325,7 @@ export function WorkspaceStudioPage() {
                                 {tbl.foreignKeys.map((fk) => (
                                   <p
                                     key={fk.constraintName}
-                                    className="truncate font-mono text-[10px] text-[var(--qm-text-secondary)]"
+                                    className="truncate font-mono text-xs text-[var(--qm-text-secondary)]"
                                   >
                                     FK: {fk.sourceColumn} → {fk.targetTable}.{fk.targetColumn}
                                   </p>
@@ -1280,15 +1353,21 @@ export function WorkspaceStudioPage() {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[var(--qm-bg)] text-[var(--qm-text)]">
+    <div className="flex h-full w-full overflow-hidden bg-[var(--qm-bg)] text-[var(--qm-text)]">
       {/* Desktop collapsible sidebar */}
       <aside
         aria-label="Workspace sidebar"
         className={`hidden shrink-0 border-r border-[var(--qm-border)] transition-[width] duration-200 lg:block ${
-          desktopSidebarOpen ? "w-[292px]" : "w-0 overflow-hidden border-r-0"
+          desktopSidebarOpen
+            ? desktopSidebarWide
+              ? "w-[400px]"
+              : "w-[308px]"
+            : "w-0 overflow-hidden border-r-0"
         }`}
       >
-        <div className="h-full w-[292px]">{sidebarContent}</div>
+        <div className={`h-full ${desktopSidebarWide ? "w-[400px]" : "w-[308px]"}`}>
+          {sidebarContent}
+        </div>
       </aside>
 
       {/* Mobile slide-over sidebar */}
@@ -1356,7 +1435,7 @@ export function WorkspaceStudioPage() {
                 <Skeleton className="h-4 w-32" />
               )}
               {activeConnection ? (
-                <Badge variant="accent" className="ml-1 hidden shrink-0 font-mono text-[10px] sm:inline-flex">
+                <Badge variant="accent" className="ml-1 hidden shrink-0 font-mono text-xs sm:inline-flex">
                   {activeConnection.label} · {activeConnection.engine}
                 </Badge>
               ) : null}
@@ -1371,10 +1450,9 @@ export function WorkspaceStudioPage() {
               className="hidden items-center gap-1.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2.5 py-1 text-xs text-[var(--qm-text-secondary)] transition-colors hover:border-[var(--qm-border-strong)] hover:text-[var(--qm-text)] md:inline-flex cursor-pointer"
             >
               <Search className="h-3.5 w-3.5" />
-              <kbd className="font-mono text-[10px]">{modKey}+K</kbd>
+              <kbd className="font-mono text-xs">{modKey}+K</kbd>
             </button>
 
-            <ThemeCycleButton />
 
             <Button
               variant={incognitoMode ? "outline" : "secondary"}
@@ -1510,7 +1588,7 @@ export function WorkspaceStudioPage() {
           onScroll={handleChatScroll}
           className="relative flex-1 overflow-y-auto px-4 sm:px-6"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col pt-6 pb-32">
+          <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col pt-6 pb-44">
             {bootLoading ? (
               <div role="status" aria-busy="true" className="space-y-4 py-6">
                 <span className="sr-only">Loading workspace studio...</span>
@@ -1626,24 +1704,32 @@ export function WorkspaceStudioPage() {
 
                         <div className="min-w-0 flex-1 space-y-3">
                           {turn.needsClarification ? (
-                            <div className="rounded-lg border border-[var(--qm-warning)]/35 bg-[var(--qm-warning-soft)] p-3.5 text-xs text-[var(--qm-warning)]">
-                              <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
-                                <HelpCircle className="h-4 w-4" />
+                            <div className="rounded-xl border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] p-4 text-sm text-[var(--qm-text)]">
+                              <div className="mb-1 flex items-center gap-2 font-semibold text-[var(--qm-warning)]">
+                                <HelpCircle className="h-4 w-4 shrink-0" />
                                 Clarification Needed
                               </div>
-                              <ul className="space-y-1">
+                              <p className="mb-3 text-xs text-[var(--qm-text-secondary)]">
+                                Click any question below to copy it into your reply and customize your answer.
+                              </p>
+                              <div className="flex flex-col gap-2">
                                 {turn.clarificationQuestions.map((q) => (
-                                  <li key={q}>
-                                    <button
-                                      type="button"
-                                      onClick={() => setPromptInput(q)}
-                                      className="text-left underline-offset-2 hover:underline cursor-pointer"
-                                    >
-                                      • {q}
-                                    </button>
-                                  </li>
+                                  <button
+                                    key={q}
+                                    type="button"
+                                    onClick={() => {
+                                      setPromptInput(q);
+                                      window.requestAnimationFrame(() => {
+                                        promptInputRef.current?.focus();
+                                      });
+                                    }}
+                                    className="group flex items-start justify-between gap-3 rounded-lg border border-[var(--qm-warning)]/30 bg-[var(--qm-surface-elevated)] px-3.5 py-2.5 text-left text-sm leading-snug text-[var(--qm-text)] transition-colors hover:border-[var(--qm-warning)] hover:bg-[var(--qm-surface)] cursor-pointer"
+                                  >
+                                    <span>{q}</span>
+                                    <CornerDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--qm-text-muted)] transition-colors group-hover:text-[var(--qm-warning)]" />
+                                  </button>
                                 ))}
-                              </ul>
+                              </div>
                             </div>
                           ) : (
                             <>
@@ -1712,16 +1798,16 @@ export function WorkspaceStudioPage() {
 
                               {gov ? (
                                 <div
-                                  className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                                  className={`rounded-xl border px-4 py-3 text-sm ${
                                     gov.decision === "ALLOW"
-                                      ? "border-[var(--qm-success)]/35 bg-[var(--qm-success-soft)] text-[var(--qm-text)]"
+                                      ? "border-[var(--qm-success)]/40 bg-[var(--qm-success-soft)] text-[var(--qm-text)]"
                                       : gov.decision === "ALLOW_WITH_WARNING"
-                                        ? "border-[var(--qm-warning)]/35 bg-[var(--qm-warning-soft)] text-[var(--qm-text)]"
-                                        : "border-[var(--qm-error)]/35 bg-[var(--qm-error-soft)] text-[var(--qm-error)]"
+                                        ? "border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] text-[var(--qm-text)]"
+                                        : "border-[var(--qm-error)]/40 bg-[var(--qm-error-soft)] text-[var(--qm-error)]"
                                   }`}
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="min-w-0 space-y-1">
+                                    <div className="min-w-0 space-y-1.5">
                                       <div className="flex flex-wrap items-center gap-2 font-semibold">
                                         {gov.valid ? (
                                           <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--qm-success)]" />
@@ -1732,13 +1818,26 @@ export function WorkspaceStudioPage() {
                                           Policy: {gov.decision} · {gov.operationType}
                                         </span>
                                         {gov.astHash ? (
-                                          <span className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[var(--qm-text-secondary)]">
+                                          <span
+                                            title={`Full AST hash: ${gov.astHash}`}
+                                            className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--qm-text-secondary)]"
+                                          >
                                             AST {gov.astHash.slice(0, 10)}
                                           </span>
                                         ) : null}
+                                        {gov.operationType === "SELECT" && gov.appliedSelectRowCap > 0 ? (
+                                          <span className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--qm-text-secondary)]">
+                                            Cap: {gov.appliedSelectRowCap} rows
+                                          </span>
+                                        ) : null}
                                       </div>
+                                      {gov.summary ? (
+                                        <p className="text-xs leading-relaxed text-[var(--qm-text-secondary)]">
+                                          {gov.summary}
+                                        </p>
+                                      ) : null}
                                       {gov.warnings.length > 0 ? (
-                                        <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-[var(--qm-text-secondary)]">
+                                        <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--qm-text-secondary)]">
                                           {gov.warnings.map((w) => (
                                             <li key={w}>{w}</li>
                                           ))}
@@ -1748,7 +1847,7 @@ export function WorkspaceStudioPage() {
 
                                     {gov.valid ? (
                                       incognitoMode ? (
-                                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--qm-text-secondary)]">
+                                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--qm-text-secondary)]">
                                           <Lock className="h-3.5 w-3.5" />
                                           Execution disabled in Incognito
                                         </span>
@@ -1756,7 +1855,7 @@ export function WorkspaceStudioPage() {
                                         <Button
                                           type="button"
                                           variant="primary"
-                                          size="sm"
+                                          size="md"
                                           disabled={executingTurnId === turn.id || isEditing}
                                           onClick={() => {
                                             if (gov.operationType === "SELECT") {
@@ -1769,12 +1868,12 @@ export function WorkspaceStudioPage() {
                                         >
                                           {executingTurnId === turn.id ? (
                                             <>
-                                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                              <Loader2 className="h-4 w-4 animate-spin" />
                                               Executing...
                                             </>
                                           ) : (
                                             <>
-                                              <Play className="h-3.5 w-3.5" />
+                                              <Play className="h-4 w-4" />
                                               Approve &amp; Run
                                             </>
                                           )}
@@ -1836,7 +1935,7 @@ export function WorkspaceStudioPage() {
                                         <button
                                           type="button"
                                           onClick={() => void handleExportResults(exec.executionId, "csv")}
-                                          className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-[11px] text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
+                                          className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-xs text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
                                         >
                                           <Download className="h-3 w-3" />
                                           CSV
@@ -1844,7 +1943,7 @@ export function WorkspaceStudioPage() {
                                         <button
                                           type="button"
                                           onClick={() => void handleExportResults(exec.executionId, "json")}
-                                          className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-[11px] text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
+                                          className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-xs text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
                                         >
                                           <Download className="h-3 w-3" />
                                           JSON
@@ -1902,7 +2001,7 @@ export function WorkspaceStudioPage() {
                                                   {page.columns.map((col) => (
                                                     <th
                                                       key={col.name}
-                                                      className="whitespace-nowrap border-b border-[var(--qm-border)] px-3 py-2 font-mono text-[11px] font-semibold"
+                                                      className="whitespace-nowrap border-b border-[var(--qm-border)] px-3 py-2 font-mono text-xs font-semibold"
                                                     >
                                                       <button
                                                         type="button"
@@ -1931,7 +2030,7 @@ export function WorkspaceStudioPage() {
                                                   ))}
                                                 </tr>
                                               </thead>
-                                              <tbody className="divide-y divide-[var(--qm-border)] bg-[var(--qm-surface-elevated)] font-mono text-[11px]">
+                                              <tbody className="divide-y divide-[var(--qm-border)] bg-[var(--qm-surface-elevated)] font-mono text-xs">
                                                 {page.rows.length === 0 ? (
                                                   <tr>
                                                     <td
@@ -1965,7 +2064,7 @@ export function WorkspaceStudioPage() {
                                             </table>
                                           </div>
 
-                                          <div className="flex items-center justify-between text-[11px] text-[var(--qm-text-secondary)]">
+                                          <div className="flex items-center justify-between text-xs text-[var(--qm-text-secondary)]">
                                             <span>
                                               Page {page.page + 1} · Showing {page.rows.length} of {page.filteredRows} buffered rows
                                             </span>
@@ -2070,6 +2169,7 @@ export function WorkspaceStudioPage() {
               <form onSubmit={handleAskQuestion} className="pointer-events-auto w-full">
                 <div className="flex items-end gap-2 rounded-3xl border border-[var(--qm-border-strong)] bg-[var(--qm-surface-elevated)]/95 p-2 shadow-[var(--qm-shadow-lg)] backdrop-blur-md transition-colors focus-within:border-[var(--qm-accent)]">
                   <textarea
+                    ref={promptInputRef}
                     rows={1}
                     aria-label="Natural language database question"
                     value={promptInput}
@@ -2096,7 +2196,7 @@ export function WorkspaceStudioPage() {
                     )}
                   </Button>
                 </div>
-                <p className="mt-1.5 text-center text-[11px] text-[var(--qm-text-muted)]">
+                <p className="mt-1.5 text-center text-xs text-[var(--qm-text-muted)]">
                   Only relevant schema metadata is sent to the AI provider — never credentials or table rows.
                 </p>
               </form>
@@ -2164,20 +2264,21 @@ export function WorkspaceStudioPage() {
                 <label htmlFor="conn-engine" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
                   Database engine
                 </label>
-                <select
+                <Select<DatabaseEngine>
                   id="conn-engine"
                   value={connEngine}
                   disabled={Boolean(editingConn)}
-                  onChange={(e) => {
-                    const eng = e.target.value as DatabaseEngine;
+                  onValueChange={(eng) => {
                     setConnEngine(eng);
                     setConnPort(eng === "ORACLE" ? "1521" : "5432");
+                    setConnectionVerified(false);
+                    setProbeMessage(null);
                   }}
-                  className="qm-input px-3 py-1.5"
-                >
-                  <option value="POSTGRESQL">PostgreSQL</option>
-                  <option value="ORACLE">Oracle</option>
-                </select>
+                  options={[
+                    { value: "POSTGRESQL", label: "PostgreSQL" },
+                    { value: "ORACLE", label: "Oracle" },
+                  ]}
+                />
               </div>
             </div>
 
@@ -2190,7 +2291,10 @@ export function WorkspaceStudioPage() {
                   id="conn-host"
                   type="text"
                   value={connHost}
-                  onChange={(e) => setConnHost(e.target.value)}
+                  onChange={(e) => {
+                    setConnHost(e.target.value);
+                    setConnectionVerified(false);
+                  }}
                   placeholder="db.company.com"
                   className="qm-input px-3 py-1.5"
                 />
@@ -2203,7 +2307,10 @@ export function WorkspaceStudioPage() {
                   id="conn-port"
                   type="number"
                   value={connPort}
-                  onChange={(e) => setConnPort(e.target.value)}
+                  onChange={(e) => {
+                    setConnPort(e.target.value);
+                    setConnectionVerified(false);
+                  }}
                   className="qm-input px-3 py-1.5"
                 />
               </div>
@@ -2218,7 +2325,10 @@ export function WorkspaceStudioPage() {
                   id="conn-db"
                   type="text"
                   value={connDbOrService}
-                  onChange={(e) => setConnDbOrService(e.target.value)}
+                  onChange={(e) => {
+                    setConnDbOrService(e.target.value);
+                    setConnectionVerified(false);
+                  }}
                   placeholder={connEngine === "ORACLE" ? "FREEPDB1" : "analytics"}
                   className="qm-input px-3 py-1.5"
                 />
@@ -2227,17 +2337,20 @@ export function WorkspaceStudioPage() {
                 <label htmlFor="conn-ssl" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
                   TLS / SSL Mode
                 </label>
-                <select
+                <Select<SslMode>
                   id="conn-ssl"
                   value={connSslMode}
-                  onChange={(e) => setConnSslMode(e.target.value as SslMode)}
-                  className="qm-input px-3 py-1.5"
-                >
-                  <option value="VERIFY_FULL">VERIFY_FULL</option>
-                  <option value="REQUIRE">REQUIRE</option>
-                  <option value="DISABLE">DISABLE (Local Dev)</option>
-                </select>
-                <p className="mt-1 text-[10px] text-[var(--qm-text-muted)]">
+                  onValueChange={(mode) => {
+                    setConnSslMode(mode);
+                    setConnectionVerified(false);
+                  }}
+                  options={[
+                    { value: "VERIFY_FULL", label: "VERIFY_FULL", description: "Strict TLS certificate verification" },
+                    { value: "REQUIRE", label: "REQUIRE", description: "Encrypted connection required" },
+                    { value: "DISABLE", label: "DISABLE (Local Dev)", description: "Plain TCP for local dev databases" },
+                  ]}
+                />
+                <p className="mt-1 text-xs text-[var(--qm-text-muted)]">
                   Use <span className="font-mono">DISABLE</span> for local plain-TCP DBs (e.g. localhost:1521/FREEPDB1).
                 </p>
               </div>
@@ -2249,15 +2362,15 @@ export function WorkspaceStudioPage() {
                   <label htmlFor="conn-ora-mode" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
                     Oracle Target Type
                   </label>
-                  <select
+                  <Select<OracleServiceMode>
                     id="conn-ora-mode"
                     value={connOracleMode}
-                    onChange={(e) => setConnOracleMode(e.target.value as OracleServiceMode)}
-                    className="qm-input px-3 py-1.5"
-                  >
-                    <option value="SERVICE_NAME">SERVICE_NAME</option>
-                    <option value="SID">SID</option>
-                  </select>
+                    onValueChange={setConnOracleMode}
+                    options={[
+                      { value: "SERVICE_NAME", label: "SERVICE_NAME" },
+                      { value: "SID", label: "SID" },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label htmlFor="conn-schema" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
@@ -2298,7 +2411,10 @@ export function WorkspaceStudioPage() {
                   id="conn-user"
                   type="text"
                   value={connUsername}
-                  onChange={(e) => setConnUsername(e.target.value)}
+                  onChange={(e) => {
+                    setConnUsername(e.target.value);
+                    setConnectionVerified(false);
+                  }}
                   className="qm-input px-3 py-1.5"
                 />
               </div>
@@ -2310,7 +2426,10 @@ export function WorkspaceStudioPage() {
                   id="conn-pass"
                   type="password"
                   value={connPassword}
-                  onChange={(e) => setConnPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConnPassword(e.target.value);
+                    setConnectionVerified(false);
+                  }}
                   placeholder={editingConn ? "Leave blank to keep saved" : ""}
                   className="qm-input px-3 py-1.5"
                 />
@@ -2329,7 +2448,7 @@ export function WorkspaceStudioPage() {
                   {connTesting ? "Testing..." : "Test Connection"}
                 </Button>
               ) : (
-                <span className="text-[11px] text-[var(--qm-text-muted)]">
+                <span className="text-xs text-[var(--qm-text-muted)]">
                   Saving rotates config version &amp; evicts pool
                 </span>
               )}
@@ -2345,11 +2464,22 @@ export function WorkspaceStudioPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" size="sm" disabled={connSaving}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={connSaving || (!editingConn && !connectionVerified)}
+                  title={!editingConn && !connectionVerified ? "Test connection successfully before saving" : undefined}
+                >
                   {connSaving ? "Saving..." : editingConn ? "Save Changes" : "Save Connection"}
                 </Button>
               </div>
             </div>
+            {!editingConn && !connectionVerified ? (
+              <p className="text-right text-xs text-[var(--qm-text-muted)]">
+                Run <span className="font-medium text-[var(--qm-text)]">Test Connection</span> successfully to enable saving.
+              </p>
+            ) : null}
           </form>
         </DialogContent>
       </Dialog>
@@ -2413,7 +2543,7 @@ export function WorkspaceStudioPage() {
                 </div>
                 <div className="col-span-2">
                   <dt className="text-[var(--qm-text-secondary)]">Target Fingerprint (SHA-256)</dt>
-                  <dd className="mt-0.5 font-mono text-[11px] text-[var(--qm-text-secondary)] break-all">
+                  <dd className="mt-0.5 font-mono text-xs text-[var(--qm-text-secondary)] break-all">
                     {previewConn.targetFingerprint}
                   </dd>
                 </div>

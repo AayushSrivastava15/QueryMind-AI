@@ -62,9 +62,12 @@ function GoogleIcon() {
 export function LoginPage() {
   const {
     user,
+    isLocalSession,
     loading,
     isConfigured,
+    isDesktopLocalAvailable,
     authError,
+    continueInLocalMode,
     signInWithEmail,
     signUpWithEmail,
     signInWithGoogle,
@@ -85,7 +88,7 @@ export function LoginPage() {
   const [authStage, setAuthStage] = useState<"idle" | "verifying" | "syncing">("idle");
   const [localError, setLocalError] = useState<string | null>(null);
 
-  if (!loading && user) {
+  if (!loading && (user || isLocalSession)) {
     return <Navigate to={redirectTo} replace />;
   }
 
@@ -272,7 +275,7 @@ export function LoginPage() {
                       />
                     </div>
 
-                    <div className="mt-5 flex items-center gap-4 text-[11px] text-[#929CB2]">
+                    <div className="mt-5 flex items-center gap-4 text-xs text-[#929CB2]">
                       <span className="inline-flex items-center gap-1 text-[#39D5C8]">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         TLS Secured
@@ -441,7 +444,7 @@ export function LoginPage() {
 
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-white/10" />
-                <span className="text-[11px] uppercase tracking-wider text-[#64748B]">or</span>
+                <span className="text-xs uppercase tracking-wider text-[#64748B]">or</span>
                 <div className="h-px flex-1 bg-white/10" />
               </div>
 
@@ -456,6 +459,34 @@ export function LoginPage() {
                 <GoogleIcon />
                 Continue with Google
               </Button>
+
+              {isDesktopLocalAvailable ? (
+                <div className="mt-3 border-t border-white/10 pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    disabled={isAuthenticating}
+                    onClick={() => {
+                      setLocalError(null);
+                      setSubmitting(true);
+                      void continueInLocalMode()
+                        .catch((err) => {
+                          setLocalError(
+                            err instanceof Error ? err.message : "Failed to enter local mode.",
+                          );
+                        })
+                        .finally(() => setSubmitting(false));
+                    }}
+                    className="w-full rounded-xl py-2.5"
+                  >
+                    Continue without signing in (Local Mode)
+                  </Button>
+                  <p className="mt-1.5 text-center text-[11px] text-[#929CB2]">
+                    All workspaces, chats &amp; keys stay encrypted on this PC.
+                  </p>
+                </div>
+              ) : null}
             </div>
           </motion.div>
         </div>

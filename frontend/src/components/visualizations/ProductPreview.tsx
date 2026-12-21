@@ -38,17 +38,17 @@ export function ProductPreview() {
             <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
             <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
           </div>
-          <span className="ml-2 font-[var(--font-mono)] text-[11px] text-[#929CB2]">
+          <span className="ml-2 font-[var(--font-mono)] text-xs text-[#929CB2]">
             workspace / revenue-analytics
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#39D5C8]/30 bg-[#39D5C8]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#39D5C8]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#39D5C8]/30 bg-[#39D5C8]/10 px-2.5 py-0.5 text-xs font-medium text-[#39D5C8]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#39D5C8]" />
             Connected: {activeDbLabel}
           </span>
-          <Badge variant="default" className="text-[10px] uppercase tracking-wider">
+          <Badge variant="default" className="text-xs uppercase tracking-wider">
             Simulated Preview
           </Badge>
         </div>
@@ -60,10 +60,10 @@ export function ProductPreview() {
           {/* Database Connection Switcher */}
           <div className="rounded-xl border border-white/8 bg-[#080B12] p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[#929CB2]">
+              <span className="text-xs font-medium uppercase tracking-wider text-[#929CB2]">
                 Database Connections
               </span>
-              <span className="text-[11px] text-[#39D5C8]">Read-Only Policy</span>
+              <span className="text-xs text-[#39D5C8]">Read-Only Policy</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -78,7 +78,7 @@ export function ProductPreview() {
                 <Database className="h-3.5 w-3.5 shrink-0 text-[#B8A8FF]" />
                 <div className="min-w-0">
                   <div className="truncate font-medium">Oracle DB</div>
-                  <div className="truncate text-[10px] text-[#929CB2]">19c · ORDERS</div>
+                  <div className="truncate text-xs text-[#929CB2]">19c · ORDERS</div>
                 </div>
               </button>
               <button
@@ -93,7 +93,7 @@ export function ProductPreview() {
                 <Database className="h-3.5 w-3.5 shrink-0 text-[#39D5C8]" />
                 <div className="min-w-0">
                   <div className="truncate font-medium">PostgreSQL</div>
-                  <div className="truncate text-[10px] text-[#929CB2]">v16 · public</div>
+                  <div className="truncate text-xs text-[#929CB2]">v16 · public</div>
                 </div>
               </button>
             </div>
@@ -102,7 +102,7 @@ export function ProductPreview() {
           {/* AI Conversation & Natural Language Input */}
           <div className="flex flex-1 flex-col justify-between rounded-xl border border-white/8 bg-[#080B12] p-3">
             <div>
-              <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-[#929CB2]">
+              <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-[#929CB2]">
                 <Sparkles className="h-3.5 w-3.5 text-[#8B7CFF]" />
                 AI Assistant
               </div>
@@ -120,9 +120,9 @@ export function ProductPreview() {
               </ul>
             </div>
 
-            <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0D1220] px-2.5 py-1.5 text-[11px] text-[#929CB2]">
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0D1220] px-2.5 py-1.5 text-xs text-[#929CB2]">
               <span className="truncate">Ask a follow-up question...</span>
-              <span className="rounded bg-[#8B7CFF]/20 px-1.5 py-0.5 font-[var(--font-mono)] text-[10px] text-[#B8A8FF]">
+              <span className="rounded bg-[#8B7CFF]/20 px-1.5 py-0.5 font-[var(--font-mono)] text-xs text-[#B8A8FF]">
                 ⌘↵
               </span>
             </div>
@@ -140,7 +140,7 @@ export function ProductPreview() {
             <button
               type="button"
               onClick={() => setApprovedPreview((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#39D5C8]/40 bg-[#39D5C8]/15 px-2.5 py-1 text-[11px] font-medium text-[#39D5C8] transition-colors hover:bg-[#39D5C8]/25 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#39D5C8]/40 bg-[#39D5C8]/15 px-2.5 py-1 text-xs font-medium text-[#39D5C8] transition-colors hover:bg-[#39D5C8]/25 cursor-pointer"
             >
               <Play className="h-3 w-3" />
               {approvedPreview ? "Approved · 5 rows (34ms)" : "Approve Preview"}
@@ -160,7 +160,7 @@ export function ProductPreview() {
             {/* Compact analytics bar visualization */}
             <div className="flex flex-col justify-between rounded-lg border border-white/10 bg-[#080B12] p-3 sm:col-span-4">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#929CB2]">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-[#929CB2]">
                   <BarChart3 className="h-3.5 w-3.5 text-[#8B7CFF]" />
                   Revenue Share
                 </span>
@@ -169,7 +169,7 @@ export function ProductPreview() {
               <div className="mt-2 space-y-2">
                 {HERO_DEMO_DATA.rows.map((row) => (
                   <div key={row.full_name} className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-[#929CB2]">
+                    <div className="flex justify-between text-xs text-[#929CB2]">
                       <span className="truncate pr-2">{row.full_name.split(" ")[0]}</span>
                       <span className="font-[var(--font-mono)] text-[#F5F7FF]">{row.total_spent}</span>
                     </div>

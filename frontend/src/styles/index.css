@@ -38,11 +38,11 @@
   --qm-bg-secondary: #dce3e7;
   --qm-surface: #f1f4f5;
   --qm-surface-elevated: #f8f9fa;
-  --qm-text: #263238;
-  --qm-text-secondary: #60717b;
-  --qm-text-muted: #768892;
-  --qm-border: #cfd8dc;
-  --qm-border-strong: #b6c3c9;
+  --qm-text: #1f2933;
+  --qm-text-secondary: #475861;
+  --qm-text-muted: #596b75;
+  --qm-border: #c6d2d8;
+  --qm-border-strong: #9eb0b8;
 
   --qm-accent: #607d8b;
   --qm-accent-secondary: #78909c;
@@ -88,8 +88,8 @@
   --qm-surface: #151d29;
   --qm-surface-elevated: #1c2633;
   --qm-text: #e8edf3;
-  --qm-text-secondary: #98a6b5;
-  --qm-text-muted: #6f7f90;
+  --qm-text-secondary: #a8b5c4;
+  --qm-text-muted: #8493a3;
   --qm-border: #293544;
   --qm-border-strong: #37475b;
 
@@ -131,9 +131,22 @@
     background-color: var(--qm-bg);
     color: var(--qm-text);
     font-family: var(--font-sans);
+    font-size: 16px;
     scroll-behavior: smooth;
     scrollbar-width: thin;
     scrollbar-color: var(--qm-scrollbar-thumb) transparent;
+  }
+
+  html[data-font-size="compact"] {
+    font-size: 15px;
+  }
+
+  html[data-font-size="comfortable"] {
+    font-size: 16px;
+  }
+
+  html[data-font-size="large"] {
+    font-size: 17.5px;
   }
 
   body {
@@ -202,6 +215,14 @@
 }
 
 /* Shimmer skeleton placeholder blocks (theme-aware) */
+.qm-drag {
+  -webkit-app-region: drag;
+}
+
+.qm-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 @keyframes qm-shimmer {
   0% {
     background-position: 200% 0;

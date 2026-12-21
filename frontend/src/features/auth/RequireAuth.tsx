@@ -4,14 +4,14 @@ import { PageShellSkeleton } from "../../components/ui/skeleton";
 import { useAuth } from "./AuthContext";
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, isLocalSession, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return <PageShellSkeleton label="Verifying session..." />;
   }
 
-  if (!user) {
+  if (!user && !isLocalSession) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 

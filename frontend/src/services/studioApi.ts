@@ -17,7 +17,7 @@ import type {
   UpdateConnectionPayload,
   WorkspaceDto,
 } from "../types/api";
-import { env } from "../config/env";
+import { getApiBaseUrl } from "../config/env";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./apiClient";
 
 export async function getWorkspace(
@@ -339,7 +339,7 @@ export async function downloadExportedResults(
   executionId: string,
   format: "csv" | "json",
 ): Promise<Blob> {
-  const base = env.apiBaseUrl.replace(/\/$/, "");
+  const base = getApiBaseUrl().replace(/\/$/, "");
   const url = `${base}/workspaces/${encodeURIComponent(workspaceId)}/results/${encodeURIComponent(executionId)}/export?format=${format}`;
   const response = await fetch(url, {
     method: "GET",

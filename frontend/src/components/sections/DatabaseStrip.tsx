@@ -29,7 +29,7 @@ export function DatabaseStrip() {
                 </span>
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium text-[#F5F7FF]">{tech.name}</div>
-                  <div className="truncate text-[11px] text-[#929CB2]">{tech.detail}</div>
+                  <div className="truncate text-xs text-[#929CB2]">{tech.detail}</div>
                 </div>
               </div>
             );

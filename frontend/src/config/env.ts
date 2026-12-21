@@ -15,3 +15,13 @@ export const env = {
 export const isFirebaseConfigured = Boolean(
   env.firebase.apiKey && env.firebase.authDomain && env.firebase.projectId && env.firebase.appId,
 );
+
+export function getDesktopBridge() {
+  if (typeof window === "undefined") return undefined;
+  return window.querymindDesktop?.isDesktop ? window.querymindDesktop : undefined;
+}
+
+export function getApiBaseUrl(): string {
+  const bridge = getDesktopBridge();
+  return bridge?.apiBaseUrl || env.apiBaseUrl;
+}

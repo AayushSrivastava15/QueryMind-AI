@@ -102,7 +102,7 @@ export function Security() {
           >
             <div className="flex items-center justify-between border-b border-white/8 pb-4">
               <div>
-                <div className="font-[var(--font-mono)] text-[11px] uppercase tracking-wider text-[#B8A8FF]">
+                <div className="font-[var(--font-mono)] text-xs uppercase tracking-wider text-[#B8A8FF]">
                   Governance Boundary
                 </div>
                 <div className="mt-0.5 text-sm font-semibold text-[#F5F7FF]">
@@ -143,10 +143,10 @@ export function Security() {
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0D1220] px-4 py-3">
                     <div>
                       <div className="text-xs font-semibold text-[#F5F7FF]">{node.stage}</div>
-                      <div className="mt-0.5 text-[11px] text-[#929CB2]">{node.note}</div>
+                      <div className="mt-0.5 text-xs text-[#929CB2]">{node.note}</div>
                     </div>
                     <span
-                      className={`shrink-0 rounded-full border px-2.5 py-0.5 font-[var(--font-mono)] text-[10px] ${node.tone}`}
+                      className={`shrink-0 rounded-full border px-2.5 py-0.5 font-[var(--font-mono)] text-xs ${node.tone}`}
                     >
                       {node.badge}
                     </span>

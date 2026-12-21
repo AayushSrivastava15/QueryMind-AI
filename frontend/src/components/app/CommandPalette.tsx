@@ -203,7 +203,7 @@ export function CommandPalette({
             placeholder="Jump to workspace, connection, theme, or action..."
             className="w-full bg-transparent text-sm text-[var(--qm-text)] placeholder:text-[var(--qm-text-muted)] focus:outline-none"
           />
-          <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--qm-text-secondary)]">
+          <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--qm-text-secondary)]">
             Esc
           </kbd>
         </div>
@@ -234,13 +234,13 @@ export function CommandPalette({
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-medium">{item.label}</span>
                       {item.subtitle ? (
-                        <span className="block truncate text-[11px] text-[var(--qm-text-secondary)]">
+                        <span className="block truncate text-xs text-[var(--qm-text-secondary)]">
                           {item.subtitle}
                         </span>
                       ) : null}
                     </span>
                   </span>
-                  <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-[var(--qm-text-muted)]">
+                  <span className="shrink-0 text-xs font-medium uppercase tracking-wider text-[var(--qm-text-muted)]">
                     {item.group}
                   </span>
                 </button>

@@ -35,7 +35,7 @@ export function WorkflowTimeline({ steps }: { steps: WorkflowStep[] }) {
                   →
                 </span>
               ) : (
-                <span className="font-[var(--font-mono)] text-[11px] text-[#39D5C8]">Ready</span>
+                <span className="font-[var(--font-mono)] text-xs text-[#39D5C8]">Ready</span>
               )}
             </div>
             <h3 className="font-[var(--font-display)] text-base font-semibold text-[#F5F7FF]">

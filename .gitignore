@@ -39,3 +39,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Desktop packaging artifacts & local dev DB
+desktop/resources/
+.querymind-desktop/

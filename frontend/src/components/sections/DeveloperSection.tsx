@@ -84,7 +84,7 @@ export function DeveloperSection() {
                     API Contract
                   </TabsTrigger>
                 </TabsList>
-                <span className="font-[var(--font-mono)] text-[11px] text-[#929CB2]">
+                <span className="font-[var(--font-mono)] text-xs text-[#929CB2]">
                   Illustrative Representation
                 </span>
               </div>

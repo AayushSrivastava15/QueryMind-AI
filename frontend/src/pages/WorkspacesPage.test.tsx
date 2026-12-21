@@ -17,6 +17,10 @@ vi.mock("../services/workspaceApi", () => ({
   deleteWorkspace: vi.fn(),
 }));
 
+vi.mock("../services/studioApi", () => ({
+  listConnections: vi.fn().mockResolvedValue([]),
+}));
+
 describe("WorkspacesPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -60,15 +64,18 @@ describe("WorkspacesPage", () => {
     );
 
     expect(screen.getByRole("status", { name: /Loading workspaces/i })).toBeInTheDocument();
-    expect(await screen.findByText("Default Workspace")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Default Workspace" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /New Workspace/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /New Workspace/i })[0]);
     fireEvent.change(screen.getByLabelText(/Workspace name/i), {
       target: { value: "Analytics Prod" },
     });
-    fireEvent.change(screen.getByLabelText(/AI provider mode/i), {
-      target: { value: "BYOK" },
-    });
+    fireEvent.pointerDown(screen.getByLabelText(/AI provider mode/i));
+    fireEvent.click(screen.getByLabelText(/AI provider mode/i));
+    const byokOption = await screen.findByRole("option", { name: /BYOK \(Bring Your Own Key\)/i });
+    fireEvent.pointerDown(byokOption);
+    fireEvent.pointerUp(byokOption);
+    fireEvent.click(byokOption);
     fireEvent.click(screen.getByRole("button", { name: /Create Workspace/i }));
 
     await waitFor(() => {
@@ -77,7 +84,7 @@ describe("WorkspacesPage", () => {
         aiModePreference: "BYOK",
       });
     });
-    expect(await screen.findByText("Analytics Prod")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Analytics Prod" })).toBeInTheDocument();
   });
 
   it("deletes a workspace after confirmation", async () => {
@@ -98,7 +105,7 @@ describe("WorkspacesPage", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Temp Workspace")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Temp Workspace" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Delete Temp Workspace/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Delete Workspace$/i }));
@@ -106,6 +113,6 @@ describe("WorkspacesPage", () => {
     await waitFor(() => {
       expect(workspaceApi.deleteWorkspace).toHaveBeenCalledWith("mock-id-token", "ws-1");
     });
-    expect(screen.queryByText("Temp Workspace")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Temp Workspace" })).not.toBeInTheDocument();
   });
 });

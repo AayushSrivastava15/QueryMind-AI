@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "firebase/auth";
-import { isFirebaseConfigured } from "../../config/env";
+import { getDesktopBridge, isFirebaseConfigured } from "../../config/env";
 import { getFirebaseAuth } from "../../lib/firebase";
 import { ApiClientError } from "../../services/apiClient";
 import { fetchUserProfile } from "../../services/workspaceApi";
@@ -19,8 +19,11 @@ export interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   isConfigured: boolean;
+  isDesktopLocalAvailable: boolean;
+  isLocalSession: boolean;
   authError: string | null;
   getIdToken: () => Promise<string>;
+  continueInLocalMode: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
@@ -60,10 +63,45 @@ function formatAuthError(err: unknown): string {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const desktopBridge = getDesktopBridge();
+  const isDesktopLocalAvailable = Boolean(desktopBridge?.sessionToken);
+
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
+  const [isLocalSession, setIsLocalSession] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(
+    isFirebaseConfigured || isDesktopLocalAvailable,
+  );
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const LOCAL_MODE_KEY = "qm-desktop-local-mode";
+
+  const continueInLocalMode = useCallback(async () => {
+    const bridge = getDesktopBridge();
+    if (!bridge?.sessionToken) {
+      throw new Error("Local desktop mode is only available inside the QueryMind Desktop app.");
+    }
+    setAuthError(null);
+    setLoading(true);
+    try {
+      const loaded = await fetchUserProfile(bridge.sessionToken);
+      setProfile(loaded);
+      setIsLocalSession(true);
+      try {
+        window.localStorage.setItem(LOCAL_MODE_KEY, "true");
+      } catch {
+        // ignore storage errors
+      }
+    } catch (err) {
+      setIsLocalSession(false);
+      setProfile(null);
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   const syncBackendProfile = useCallback(async (firebaseUser: User, signal?: AbortSignal) => {
     try {
@@ -81,6 +119,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (desktopBridge?.sessionToken) {
+      let preferLocal = false;
+      try {
+        preferLocal = window.localStorage.getItem(LOCAL_MODE_KEY) === "true";
+      } catch {
+        preferLocal = false;
+      }
+      if (preferLocal || !isFirebaseConfigured) {
+        void continueInLocalMode().catch(() => {
+          setLoading(false);
+        });
+        return;
+      }
+    }
+
     if (!isFirebaseConfigured) {
       setLoading(false);
       return;
@@ -122,13 +175,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [syncBackendProfile]);
 
   const getIdToken = useCallback(async () => {
+    if (isLocalSession) {
+      const bridge = getDesktopBridge();
+      if (bridge?.sessionToken) {
+        return bridge.sessionToken;
+      }
+    }
     const auth = await getFirebaseAuth();
     const currentUser = auth?.currentUser ?? user;
     if (!currentUser) {
       throw new Error("You must be signed in to perform this action.");
     }
     return currentUser.getIdToken();
-  }, [user]);
+  }, [isLocalSession, user]);
 
   const requireAuthInstance = async () => {
     const auth = await getFirebaseAuth();
@@ -186,6 +245,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    if (isLocalSession) {
+      setIsLocalSession(false);
+      setProfile(null);
+      setAuthError(null);
+      try {
+        window.localStorage.removeItem(LOCAL_MODE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
     const auth = await getFirebaseAuth();
     if (auth) {
       const { signOut: firebaseSignOut } = await import("firebase/auth");
@@ -194,7 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setProfile(null);
     setAuthError(null);
-  }, []);
+  }, [isLocalSession]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
@@ -207,8 +277,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       loading,
       isConfigured: isFirebaseConfigured,
+      isDesktopLocalAvailable,
+      isLocalSession,
       authError,
       getIdToken,
+      continueInLocalMode,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
@@ -219,8 +292,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile,
       loading,
+      isDesktopLocalAvailable,
+      isLocalSession,
       authError,
       getIdToken,
+      continueInLocalMode,
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,

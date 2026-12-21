@@ -42,31 +42,31 @@ export function SqlEditor({
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-[var(--qm-border)] bg-[var(--qm-code-header)] px-3 py-1.5">
+      <div className="flex items-center justify-between border-b border-[var(--qm-border)] bg-[var(--qm-code-header)] px-3.5 py-2">
         <div className="flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--qm-accent)]" />
-          <span className="font-[var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-[var(--qm-text-secondary)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--qm-accent)]" />
+          <span className="font-[var(--font-mono)] text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-secondary)]">
             {dialectLabel ?? "SQL"}
           </span>
         </div>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
           aria-label="Copy SQL"
         >
-          {copied ? <Check className="h-3 w-3 text-[var(--qm-success)]" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3.5 w-3.5 text-[var(--qm-success)]" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <div className="overflow-x-auto p-3 font-[var(--font-mono)] text-xs leading-6">
+      <div className="overflow-x-auto p-3.5 font-[var(--font-mono)] text-[13px] leading-6">
         <table className="w-full border-collapse">
           <tbody>
             {lines.map((line, lineIndex) => {
               const tokens = tokenizeSql(line);
               return (
                 <tr key={lineIndex}>
-                  <td className="w-7 select-none pr-3 text-right text-[11px] text-[var(--qm-text-muted)]">
+                  <td className="w-8 select-none pr-3.5 text-right text-xs text-[var(--qm-text-muted)]">
                     {lineIndex + 1}
                   </td>
                   <td className="whitespace-pre">

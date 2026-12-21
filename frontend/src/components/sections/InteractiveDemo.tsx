@@ -124,7 +124,7 @@ export function InteractiveDemo() {
                         }`}
                       >
                         <span className="truncate">{scenario.label}</span>
-                        <span className="shrink-0 font-[var(--font-mono)] text-[10px] text-[#39D5C8]">
+                        <span className="shrink-0 font-[var(--font-mono)] text-xs text-[#39D5C8]">
                           {scenario.dialectLabel}
                         </span>
                       </button>
@@ -176,7 +176,7 @@ export function InteractiveDemo() {
                   {isGenerating ? "Parsing & validating SQL..." : activeOutput.validationSummary}
                 </span>
               </div>
-              <span className="font-[var(--font-mono)] text-[11px] text-[#929CB2]">
+              <span className="font-[var(--font-mono)] text-xs text-[#929CB2]">
                 Simulated · {activeOutput.executionTimeMs}ms
               </span>
             </div>
@@ -207,7 +207,7 @@ export function InteractiveDemo() {
                 <div>
                   <div className="mb-2 flex items-center justify-between text-xs text-[#929CB2]">
                     <span>Sample Results ({activeOutput.rows.length} rows)</span>
-                    <span className="font-[var(--font-mono)] text-[11px]">
+                    <span className="font-[var(--font-mono)] text-xs">
                       Tables: {activeOutput.referencedTables.join(", ")}
                     </span>
                   </div>

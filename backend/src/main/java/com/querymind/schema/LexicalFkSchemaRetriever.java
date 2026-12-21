@@ -119,11 +119,14 @@ public class LexicalFkSchemaRetriever implements SchemaRetriever {
         }
         int score = 0;
         Set<String> tableTokens = tokenize(table.tableName());
+        String lowerTableName = table.tableName().toLowerCase(Locale.ROOT);
         for (String qt : queryTokens) {
             if (tableTokens.contains(qt)) {
                 score += 8;
-            } else if (table.tableName().toLowerCase(Locale.ROOT).contains(qt)) {
+            } else if (lowerTableName.contains(qt)) {
                 score += 4;
+            } else if (hasFuzzyTokenMatch(qt, tableTokens)) {
+                score += 5;
             }
         }
         for (ColumnMetadata col : table.columns()) {
@@ -131,10 +134,47 @@ public class LexicalFkSchemaRetriever implements SchemaRetriever {
             for (String qt : queryTokens) {
                 if (colTokens.contains(qt)) {
                     score += 3;
+                } else if (hasFuzzyTokenMatch(qt, colTokens)) {
+                    score += 2;
                 }
             }
         }
         return score;
+    }
+
+    private boolean hasFuzzyTokenMatch(String queryToken, Set<String> targetTokens) {
+        if (queryToken.length() < 4) {
+            return false;
+        }
+        int maxDistance = queryToken.length() >= 6 ? 2 : 1;
+        for (String target : targetTokens) {
+            if (Math.abs(queryToken.length() - target.length()) > maxDistance) {
+                continue;
+            }
+            if (levenshteinDistance(queryToken, target) <= maxDistance) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int levenshteinDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        int[] curr = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            curr[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                curr[j] = Math.min(Math.min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] tmp = prev;
+            prev = curr;
+            curr = tmp;
+        }
+        return prev[b.length()];
     }
 
     private Set<String> tokenize(String text) {
