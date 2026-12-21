@@ -2,6 +2,7 @@ package com.querymind.workspace;
 
 import com.querymind.audit.AuditService;
 import com.querymind.auth.SecurityContext;
+import com.querymind.connection.ConnectionPoolManager;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +18,16 @@ public class WorkspaceService {
 
     private final WorkspaceRepository workspaceRepository;
     private final AuditService auditService;
+    private final ConnectionPoolManager connectionPoolManager;
 
-    public WorkspaceService(WorkspaceRepository workspaceRepository, AuditService auditService) {
+    public WorkspaceService(
+            WorkspaceRepository workspaceRepository,
+            AuditService auditService,
+            ConnectionPoolManager connectionPoolManager
+    ) {
         this.workspaceRepository = workspaceRepository;
         this.auditService = auditService;
+        this.connectionPoolManager = connectionPoolManager;
     }
 
     @Transactional(readOnly = true)
@@ -86,6 +93,7 @@ public class WorkspaceService {
     @Transactional
     public void deleteWorkspace(SecurityContext ctx, String workspaceId) {
         WorkspaceEntity entity = requireOwnedWorkspace(ctx, workspaceId);
+        connectionPoolManager.evictWorkspacePools(workspaceId);
         workspaceRepository.delete(entity);
         auditService.recordEvent(
                 workspaceId,

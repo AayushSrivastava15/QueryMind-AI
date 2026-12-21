@@ -1,8 +1,14 @@
 package com.querymind.common.exception;
 
+import com.querymind.ai.AiProviderException;
 import com.querymind.common.api.ApiError;
 import com.querymind.common.api.ApiResponse;
 import com.querymind.common.config.CorrelationAndSecurityHeadersFilter;
+import com.querymind.connection.ConnectionNotFoundException;
+import com.querymind.connection.ConnectionSecurityException;
+import com.querymind.connection.DatabaseConnectivityException;
+import com.querymind.query.QuerySessionConflictException;
+import com.querymind.query.QuerySessionNotFoundException;
 import com.querymind.workspace.WorkspaceAccessDeniedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -63,6 +69,49 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.FORBIDDEN, "FORBIDDEN", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(ConnectionSecurityException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConnectionSecurity(
+            ConnectionSecurityException ex,
+            HttpServletRequest request
+    ) {
+        HttpStatus status = "SSRF_EGRESS_BLOCKED".equals(ex.errorCode())
+                ? HttpStatus.FORBIDDEN
+                : HttpStatus.BAD_REQUEST;
+        return buildError(status, ex.errorCode(), ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler({ConnectionNotFoundException.class, QuerySessionNotFoundException.class})
+    public ResponseEntity<ApiResponse<Void>> handleDomainNotFound(
+            RuntimeException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(QuerySessionConflictException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSessionConflict(
+            QuerySessionConflictException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.CONFLICT, "SESSION_CONNECTION_MISMATCH", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(DatabaseConnectivityException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDatabaseConnectivity(
+            DatabaseConnectivityException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.UNPROCESSABLE_ENTITY, "DATABASE_CONNECTIVITY_ERROR", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(AiProviderException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAiProvider(
+            AiProviderException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(ex.httpStatus(), ex.errorCode(), ex.getMessage(), null, request);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

@@ -1,0 +1,153 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WorkspaceStudioPage } from "./WorkspaceStudioPage";
+import * as studioApi from "../services/studioApi";
+
+const mockUseAuth = vi.fn();
+
+vi.mock("../features/auth/AuthContext", () => ({
+  useAuth: () => mockUseAuth(),
+}));
+
+vi.mock("../services/studioApi", () => ({
+  getWorkspace: vi.fn(),
+  listConnections: vi.fn(),
+  createConnection: vi.fn(),
+  deleteConnection: vi.fn(),
+  testAdHocConnection: vi.fn(),
+  testSavedConnection: vi.fn(),
+  fetchSchema: vi.fn(),
+  refreshSchema: vi.fn(),
+  validateSql: vi.fn(),
+  listQuerySessions: vi.fn(),
+  createQuerySession: vi.fn(),
+  getQuerySession: vi.fn(),
+  generateSqlTurn: vi.fn(),
+}));
+
+describe("WorkspaceStudioPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue({
+      getIdToken: vi.fn().mockResolvedValue("mock-id-token"),
+    });
+
+    vi.mocked(studioApi.getWorkspace).mockResolvedValue({
+      id: "ws-1",
+      name: "Analytics Workspace",
+      aiModePreference: "QUERYMIND_API",
+      createdAt: "2026-12-18T00:00:00Z",
+      updatedAt: "2026-12-18T00:00:00Z",
+    });
+
+    vi.mocked(studioApi.listConnections).mockResolvedValue([
+      {
+        id: "conn-1",
+        workspaceId: "ws-1",
+        label: "Sales PG",
+        engine: "POSTGRESQL",
+        host: "pg.example.com",
+        port: 5432,
+        databaseOrService: "sales_db",
+        oracleServiceMode: null,
+        sslMode: "VERIFY_FULL",
+        defaultSchema: "public",
+        username: "analyst",
+        configVersion: 1,
+        targetFingerprint: "fp-123",
+        createdAt: "2026-12-18T00:00:00Z",
+        updatedAt: "2026-12-18T00:00:00Z",
+      },
+    ]);
+
+    vi.mocked(studioApi.fetchSchema).mockResolvedValue({
+      workspaceId: "ws-1",
+      connectionId: "conn-1",
+      configVersion: 1,
+      engine: "POSTGRESQL",
+      introspectedAt: "2026-12-18T00:00:00Z",
+      tables: [
+        {
+          schemaName: "public",
+          tableName: "customers",
+          tableType: "TABLE",
+          untrustedComment: null,
+          columns: [
+            { name: "id", dataType: "integer", nullable: false, primaryKey: true, untrustedComment: null },
+            { name: "email", dataType: "varchar", nullable: false, primaryKey: false, untrustedComment: null },
+          ],
+          foreignKeys: [],
+        },
+      ],
+    });
+
+    vi.mocked(studioApi.listQuerySessions).mockResolvedValue([]);
+  });
+
+  it("loads connections and schema and generates AST-governed SQL from natural language", async () => {
+    vi.mocked(studioApi.createQuerySession).mockResolvedValue({
+      id: "sess-1",
+      workspaceId: "ws-1",
+      connectionId: "conn-1",
+      title: "List all customers",
+      status: "ACTIVE",
+      createdAt: "2026-12-18T00:00:00Z",
+      updatedAt: "2026-12-18T00:00:00Z",
+      queries: [],
+    });
+
+    vi.mocked(studioApi.generateSqlTurn).mockResolvedValue({
+      id: "q-1",
+      sessionId: "sess-1",
+      connectionId: "conn-1",
+      promptText: "List all customers",
+      sanitizedErrorContext: null,
+      needsClarification: false,
+      clarificationQuestions: [],
+      candidateSql: "SELECT id, email FROM customers LIMIT 10",
+      explanation: "Fetches customer IDs and emails.",
+      governance: {
+        valid: true,
+        decision: "ALLOW",
+        operationType: "SELECT",
+        canonicalSql: "SELECT id, email FROM customers LIMIT 10",
+        astHash: "abcdef1234567890abcdef1234567890",
+        violationCode: null,
+        summary: "Read-only SELECT verified by AST governance.",
+        warnings: [],
+        referencedTables: ["customers"],
+        appliedSelectRowCap: 500,
+      },
+      createdAt: "2026-12-18T00:00:00Z",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/workspaces/ws-1"]}>
+        <Routes>
+          <Route path="/workspaces/:workspaceId" element={<WorkspaceStudioPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Sales PG")).toBeInTheDocument();
+    expect(await screen.findByText("customers")).toBeInTheDocument();
+
+    const input = screen.getByLabelText(/Natural language database question/i);
+    fireEvent.change(input, { target: { value: "List all customers" } });
+    fireEvent.click(screen.getByRole("button", { name: /Generate/i }));
+
+    await waitFor(() => {
+      expect(studioApi.generateSqlTurn).toHaveBeenCalledWith(
+        "mock-id-token",
+        "ws-1",
+        "conn-1",
+        "sess-1",
+        expect.objectContaining({ prompt: "List all customers" }),
+      );
+    });
+
+    expect(await screen.findByText(/Policy: ALLOW · SELECT/i)).toBeInTheDocument();
+    expect(screen.getByText(/Fetches customer IDs and emails/i)).toBeInTheDocument();
+  });
+});

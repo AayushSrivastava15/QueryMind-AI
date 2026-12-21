@@ -108,7 +108,7 @@ Before modifying any file:
 6. Find existing validation and error-handling mechanisms.
 7. Identify possible regression risks.
 
-Never assume how an existing module works.
+Never assume how an existing module works. Never make assumptions when repository evidence is available.
 
 Never rewrite an entire module when a targeted change is sufficient.
 
@@ -134,7 +134,7 @@ Therefore:
 - Follow the approved architecture and recorded ADRs.
 - Do not introduce microservices unless the architecture is formally changed and justified.
 
-Use a modular architecture with clear responsibilities. Avoid both tightly coupled code and excessive abstraction.
+Use a modular architecture with clear responsibilities. Apply SOLID, DRY, KISS, and separation of concerns. Define component boundaries, contracts, and data flows, and consider scalability, reliability, security, and extensibility. Avoid both tightly coupled code and excessive abstraction.
 
 ---
 
@@ -212,10 +212,12 @@ Do not hardcode provider model IDs or trial credit limits in business logic.
 ## 6. Database Engineering Standards
 
 - Use migrations for database schema changes.
+- Create reversible database migrations where feasible.
 - Never modify production schemas manually as a substitute for migrations.
 - Define appropriate primary keys, foreign keys, unique constraints, and indexes.
+- Optimize indexes and expensive queries.
 - Use transactions for operations that require atomicity.
-- Avoid N+1 queries.
+- Avoid N+1 queries and race conditions.
 - Avoid unnecessary database round trips.
 - Use parameterized queries.
 - Never concatenate untrusted user input into SQL.
@@ -325,7 +327,7 @@ Do not consider implementation complete merely because code compiles.
 For every meaningful change, perform relevant checks:
 
 1. Build or compilation.
-2. Static analysis and linting.
+2. Formatting, static analysis, linting, and type checking.
 3. Unit tests.
 4. Integration tests.
 5. API contract tests where applicable.
@@ -351,6 +353,8 @@ Examples:
 
 Never claim a test passed unless it was actually executed and its result verified.
 
+Never weaken security to make tests pass.
+
 Never hide failing tests. Explain failures and their impact.
 
 ---
@@ -373,7 +377,7 @@ Do not upgrade unrelated packages during feature implementation.
 
 ## 12. Code Quality and Review
 
-Before finishing any task, inspect every changed file.
+Before finishing any task, inspect every changed file and review diffs.
 
 Verify:
 
@@ -389,7 +393,7 @@ Verify:
 - No exposed secrets.
 - No incomplete TODOs disguised as completed functionality.
 
-Use clear naming and readable code.
+Use clear, strongly typed, readable code following language and framework conventions.
 
 Comments should explain why something exists or why a non-obvious decision was made. Do not write comments that merely repeat the code.
 
@@ -510,3 +514,42 @@ If the best solution requires changing only five lines, change five lines. Do no
 If no code change is necessary, explain why and do not modify the repository.
 
 **Build QueryMind AI as a serious engineering product, not a demonstration project.**
+
+---
+
+## 17. Debugging Standards
+
+- Reproduce the issue before attempting a fix.
+- Identify root causes instead of hiding symptoms.
+- Inspect logs, stack traces, network requests, and database queries.
+- Make the smallest reliable fix.
+- Add regression tests.
+- Verify that existing functionality still works.
+
+---
+
+## 18. Security, DevOps, and Performance
+
+- Follow OWASP security principles.
+- Enforce authentication and authorization server-side and validate permissions at every trust boundary.
+- Prevent SQL injection, XSS, CSRF, and SSRF.
+- Inspect deployment configuration and environment variables, and use secure configurations.
+- Consider caching and resource usage.
+- Detect memory leaks, slow queries, and performance bottlenecks.
+- Avoid destructive deployment operations without explicit approval.
+
+---
+
+## 19. Engineering Communication and Definition of Done
+
+- Explain important architectural decisions and trade-offs rather than blindly selecting technologies.
+- Document APIs, schemas, and configuration, and maintain useful README and technical documentation.
+
+A task is complete only when:
+
+1. Requirements are satisfied.
+2. Implementation follows project conventions.
+3. Relevant tests pass.
+4. Build and type checks pass where applicable.
+5. Security implications are reviewed.
+6. Changes and limitations are documented.

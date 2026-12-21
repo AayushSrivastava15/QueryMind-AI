@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
+  ArrowRight,
   Edit3,
   FolderKanban,
   Loader2,
@@ -249,26 +250,35 @@ export function WorkspacesPage() {
                   </p>
                 </div>
 
-                <div className="mt-5 flex items-center justify-end gap-2 border-t border-white/10 pt-3">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openEditDialog(workspace)}
-                    aria-label={`Edit ${workspace.name}`}
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                  <Link
+                    to={`/workspaces/${workspace.id}`}
+                    className={buttonVariants({ variant: "primary", size: "sm" })}
                   >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setDeletingTarget(workspace)}
-                    aria-label={`Delete ${workspace.name}`}
-                    className="text-red-300 hover:bg-red-500/10 hover:text-red-200"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </Button>
+                    Open Studio
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openEditDialog(workspace)}
+                      aria-label={`Edit ${workspace.name}`}
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeletingTarget(workspace)}
+                      aria-label={`Delete ${workspace.name}`}
+                      className="text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               </Card>
             ))}
