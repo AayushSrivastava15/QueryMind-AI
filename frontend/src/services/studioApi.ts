@@ -9,6 +9,7 @@ import type {
   ExecutionResponse,
   GeneratedQueryDto,
   GenerateSqlPayload,
+  LocalRuntimeStatus,
   PagedResultResponse,
   QuerySessionDto,
   RotateByokCredentialPayload,
@@ -432,4 +433,12 @@ export async function fetchByokKeyHistory(
   );
   if (!res.data) throw new Error("Missing API key usage history payload.");
   return res.data;
+}
+
+export async function discoverLocalAiRuntimes(
+  token: string,
+  signal?: AbortSignal,
+): Promise<LocalRuntimeStatus[]> {
+  const res = await apiGet<LocalRuntimeStatus[]>("/local-ai/discover", signal, token);
+  return res.data ?? [];
 }

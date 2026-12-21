@@ -250,7 +250,15 @@ export interface ExecutionResponse {
   createdAt: string;
 }
 
-export type ByokProviderType = "OPENAI_COMPATIBLE" | "GEMINI";
+export type ByokProviderType = "OPENAI_COMPATIBLE" | "GEMINI" | "LOCAL_OPENAI";
+
+export interface LocalRuntimeStatus {
+  id: string;
+  name: string;
+  baseUrl: string;
+  running: boolean;
+  models: string[];
+}
 
 export interface ByokCredentialDto {
   id: string;

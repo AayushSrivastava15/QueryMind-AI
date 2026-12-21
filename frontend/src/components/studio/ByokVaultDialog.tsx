@@ -5,11 +5,13 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Cpu,
   Fingerprint,
   History,
   KeyRound,
   Loader2,
   Plus,
+  RefreshCw,
   RotateCw,
   ShieldCheck,
   Trash2,
@@ -23,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   activateByokKey,
   createByokKey,
+  discoverLocalAiRuntimes,
   fetchByokKeyHistory,
   listByokKeys,
   revokeByokKey,
@@ -32,6 +35,7 @@ import type {
   ByokCredentialDto,
   ByokHistoryResponse,
   ByokProviderType,
+  LocalRuntimeStatus,
 } from "../../types/api";
 
 function formatUptime(seconds: number): string {
@@ -77,9 +81,12 @@ export function ByokVaultDialog({
   getIdToken,
   onKeysChanged,
 }: ByokVaultDialogProps) {
-  const [tab, setTab] = useState<"keys" | "add" | "history">("keys");
+  const [tab, setTab] = useState<"keys" | "local" | "add" | "history">("keys");
   const prefersReducedMotion = useReducedMotion();
   const [keys, setKeys] = useState<ByokCredentialDto[]>([]);
+  const [localRuntimes, setLocalRuntimes] = useState<LocalRuntimeStatus[]>([]);
+  const [localScanning, setLocalScanning] = useState(false);
+  const [localActivatingModel, setLocalActivatingModel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -116,12 +123,68 @@ export function ByokVaultDialog({
     }
   }, [workspaceId, getIdToken, onKeysChanged]);
 
+  const scanLocalModels = useCallback(async () => {
+    setLocalScanning(true);
+    setError(null);
+    try {
+      const token = await getIdToken();
+      const found = await discoverLocalAiRuntimes(token);
+      setLocalRuntimes(found);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to scan local AI servers.");
+    } finally {
+      setLocalScanning(false);
+    }
+  }, [getIdToken]);
+
+  async function handleSelectLocalModel(runtime: LocalRuntimeStatus, model: string) {
+    setLocalActivatingModel(`${runtime.id}:${model}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const token = await getIdToken();
+      const existing = keys.find(
+        (k) =>
+          k.status === "ACTIVE" &&
+          k.providerType === "LOCAL_OPENAI" &&
+          k.modelName === model &&
+          k.baseUrl === runtime.baseUrl,
+      );
+      if (existing) {
+        await activateByokKey(token, workspaceId, existing.id);
+        setNotice(`Switched active model to local ${runtime.name}: ${model}.`);
+      } else {
+        await createByokKey(token, workspaceId, {
+          label: `${runtime.name} · ${model}`,
+          providerType: "LOCAL_OPENAI",
+          baseUrl: runtime.baseUrl,
+          modelName: model,
+          apiKey: "local-no-key",
+          setAsActive: true,
+        });
+        setNotice(`Connected local ${runtime.name} model "${model}" — 100% private on this PC.`);
+      }
+      await loadKeys();
+      setTab("keys");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to connect local model.");
+    } finally {
+      setLocalActivatingModel(null);
+    }
+  }
+
   useEffect(() => {
     if (open) {
       setNotice(null);
       void loadKeys();
     }
   }, [open, loadKeys]);
+
+  useEffect(() => {
+    if (open && tab === "local") {
+      void scanLocalModels();
+    }
+  }, [open, tab, scanLocalModels]);
 
   async function handleAddKey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -252,11 +315,15 @@ export function ByokVaultDialog({
             </div>
           ) : null}
 
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "keys" | "add" | "history")}>
-            <TabsList className="grid w-full grid-cols-3">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "keys" | "local" | "add" | "history")}>
+            <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="keys" className="justify-center">
                 <KeyRound className="h-3.5 w-3.5" />
-                Saved Keys ({keys.filter((k) => k.status === "ACTIVE").length})
+                Saved ({keys.filter((k) => k.status === "ACTIVE").length})
+              </TabsTrigger>
+              <TabsTrigger value="local" className="justify-center">
+                <Cpu className="h-3.5 w-3.5" />
+                Local AI
               </TabsTrigger>
               <TabsTrigger value="add" className="justify-center">
                 <Plus className="h-3.5 w-3.5" />
@@ -264,7 +331,7 @@ export function ByokVaultDialog({
               </TabsTrigger>
               <TabsTrigger value="history" className="justify-center" disabled={!history && !historyLoading}>
                 <History className="h-3.5 w-3.5" />
-                Usage History
+                History
               </TabsTrigger>
             </TabsList>
 
@@ -438,6 +505,111 @@ export function ByokVaultDialog({
                     </div>
                   );
                 })
+              )}
+            </TabsContent>
+
+            <TabsContent value="local" className="max-h-[420px] space-y-3 overflow-y-auto pr-1 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-[var(--qm-text-secondary)]">
+                  Auto-detects models running locally via Ollama or LM Studio. No API key needed — prompts never leave your PC.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={localScanning}
+                  onClick={() => void scanLocalModels()}
+                  className="shrink-0"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${localScanning ? "animate-spin" : ""}`} />
+                  Scan
+                </Button>
+              </div>
+
+              {localScanning ? (
+                <div role="status" aria-busy="true" className="space-y-2.5">
+                  <span className="sr-only">Scanning for local AI runtimes...</span>
+                  <Skeleton className="h-20 w-full rounded-lg" />
+                  <Skeleton className="h-20 w-full rounded-lg" />
+                </div>
+              ) : (
+                localRuntimes.map((runtime) => (
+                  <div
+                    key={runtime.id}
+                    className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-sm font-semibold text-[var(--qm-text)]">
+                          {runtime.name}
+                        </span>
+                        <p className="font-mono text-[11px] text-[var(--qm-text-muted)]">
+                          {runtime.baseUrl}
+                        </p>
+                      </div>
+                      <Badge variant={runtime.running ? "teal" : "default"}>
+                        {runtime.running
+                          ? `Running · ${runtime.models.length} model${runtime.models.length === 1 ? "" : "s"}`
+                          : "Not detected"}
+                      </Badge>
+                    </div>
+
+                    {runtime.running ? (
+                      runtime.models.length === 0 ? (
+                        <p className="mt-2.5 text-xs text-[var(--qm-text-secondary)]">
+                          Server is running, but no models are installed yet. Pull a model (e.g.{" "}
+                          <code className="font-mono">ollama pull qwen2.5-coder:7b</code>) and click Scan.
+                        </p>
+                      ) : (
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          {runtime.models.map((model) => {
+                            const keyId = `${runtime.id}:${model}`;
+                            const isActiveModel = keys.some(
+                              (k) =>
+                                k.status === "ACTIVE" &&
+                                k.active &&
+                                k.providerType === "LOCAL_OPENAI" &&
+                                k.modelName === model &&
+                                k.baseUrl === runtime.baseUrl,
+                            );
+                            return (
+                              <div
+                                key={model}
+                                className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
+                                  isActiveModel
+                                    ? "border-[var(--qm-success)]/45 bg-[var(--qm-success-soft)]"
+                                    : "border-[var(--qm-border)] bg-[var(--qm-surface-elevated)]"
+                                }`}
+                              >
+                                <span className="truncate font-mono text-xs text-[var(--qm-text)]" title={model}>
+                                  {model}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant={isActiveModel ? "teal" : "primary"}
+                                  size="sm"
+                                  disabled={localActivatingModel === keyId}
+                                  onClick={() => void handleSelectLocalModel(runtime, model)}
+                                  className="h-7 shrink-0 px-2.5 text-[11px]"
+                                >
+                                  {isActiveModel
+                                    ? "Active"
+                                    : localActivatingModel === keyId
+                                      ? "Connecting..."
+                                      : "Use"}
+                                </Button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )
+                    ) : (
+                      <p className="mt-2 text-xs text-[var(--qm-text-muted)]">
+                        Start {runtime.name} on your PC and click <strong>Scan</strong> to select a model.
+                      </p>
+                    )}
+                  </div>
+                ))
               )}
             </TabsContent>
 

@@ -3,12 +3,16 @@ package com.querymind.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.querymind.common.config.AppProperties;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -24,12 +28,15 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 public class HttpAiGateway implements AiGateway {
 
+    private static final Logger log = LoggerFactory.getLogger(HttpAiGateway.class);
     private static final String DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
     private static final String DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+    private static final Duration LOCAL_AI_READ_TIMEOUT = Duration.ofSeconds(120);
 
     private final AppProperties appProperties;
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
+    private final RestClient localRestClient;
 
     public HttpAiGateway(AppProperties appProperties, ObjectMapper objectMapper) {
         this.appProperties = appProperties;
@@ -42,6 +49,18 @@ public class HttpAiGateway implements AiGateway {
         factory.setReadTimeout(timeout);
         this.restClient = RestClient.builder()
                 .requestFactory(factory)
+                .build();
+
+        // Local AI servers (Ollama / LM Studio) use HTTP/1.1 cleanly and need longer read
+        // timeouts for cold-loading 7B+ models into memory on the first prompt.
+        HttpClient localHttpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+        JdkClientHttpRequestFactory localFactory = new JdkClientHttpRequestFactory(localHttpClient);
+        localFactory.setReadTimeout(LOCAL_AI_READ_TIMEOUT);
+        this.localRestClient = RestClient.builder()
+                .requestFactory(localFactory)
                 .build();
     }
 
@@ -57,20 +76,31 @@ public class HttpAiGateway implements AiGateway {
     private ResolvedEndpoint resolveEndpoint(AiGenerationRequest request) {
         boolean isByok = "BYOK".equalsIgnoreCase(request.aiMode());
         if (isByok) {
-            if (!StringUtils.hasText(request.byokApiKey())) {
+            String provider = StringUtils.hasText(request.byokProviderType())
+                    ? request.byokProviderType().trim().toUpperCase(Locale.ROOT)
+                    : "OPENAI_COMPATIBLE";
+            boolean isLocal = "LOCAL_OPENAI".equals(provider);
+
+            if (!isLocal && !StringUtils.hasText(request.byokApiKey())) {
                 throw new AiProviderException(
                         "BYOK_CREDENTIALS_REQUIRED",
                         HttpStatus.BAD_REQUEST,
                         "Workspace is configured for BYOK mode, but no BYOK API key was supplied."
                 );
             }
-            String provider = StringUtils.hasText(request.byokProviderType())
-                    ? request.byokProviderType().trim().toUpperCase(Locale.ROOT)
-                    : "OPENAI_COMPATIBLE";
-            String defaultBase = "GEMINI".equals(provider) ? DEFAULT_GEMINI_BASE_URL : DEFAULT_OPENAI_BASE_URL;
+            String defaultBase = "GEMINI".equals(provider)
+                    ? DEFAULT_GEMINI_BASE_URL
+                    : (isLocal ? "http://127.0.0.1:11434/v1" : DEFAULT_OPENAI_BASE_URL);
             String baseUrl = StringUtils.hasText(request.byokBaseUrl())
                     ? request.byokBaseUrl().trim()
                     : defaultBase;
+            if (isLocal && !isLoopbackBaseUrl(baseUrl)) {
+                throw new AiProviderException(
+                        "LOCAL_AI_INVALID_HOST",
+                        HttpStatus.FORBIDDEN,
+                        "Local AI endpoints must point to localhost or 127.0.0.1."
+                );
+            }
             String model = StringUtils.hasText(request.byokModel())
                     ? request.byokModel().trim()
                     : appProperties.ai().defaultModel();
@@ -78,10 +108,11 @@ public class HttpAiGateway implements AiGateway {
                 throw new AiProviderException(
                         "AI_MODEL_REQUIRED",
                         HttpStatus.BAD_REQUEST,
-                        "A target model identifier is required for BYOK inference."
+                        "A target model identifier is required for inference."
                 );
             }
-            return new ResolvedEndpoint(provider, trimTrailingSlash(baseUrl), request.byokApiKey().trim(), model);
+            String key = isLocal ? "" : request.byokApiKey().trim();
+            return new ResolvedEndpoint(provider, trimTrailingSlash(baseUrl), key, model);
         }
 
         // Mode A: QueryMind API (never silently fall back if unconfigured)
@@ -100,20 +131,35 @@ public class HttpAiGateway implements AiGateway {
     }
 
     private String invokeOpenAiCompatible(ResolvedEndpoint endpoint, AiGenerationRequest request) {
-        Map<String, Object> body = Map.of(
-                "model", endpoint.model(),
-                "temperature", 0.0,
-                "messages", List.of(
-                        Map.of("role", "system", "content", request.systemPrompt()),
-                        Map.of("role", "user", "content", request.userPrompt())
+        boolean isLocal = "LOCAL_OPENAI".equals(endpoint.providerType());
+        RestClient client = isLocal ? localRestClient : restClient;
+        Map<String, Object> body = isLocal
+                ? Map.of(
+                        "model", endpoint.model(),
+                        "temperature", 0.0,
+                        "stream", false,
+                        "messages", List.of(
+                                Map.of("role", "system", "content", request.systemPrompt()),
+                                Map.of("role", "user", "content", request.userPrompt())
+                        )
                 )
-        );
+                : Map.of(
+                        "model", endpoint.model(),
+                        "temperature", 0.0,
+                        "messages", List.of(
+                                Map.of("role", "system", "content", request.systemPrompt()),
+                                Map.of("role", "user", "content", request.userPrompt())
+                        )
+                );
         try {
-            String responseBody = restClient.post()
+            RestClient.RequestBodySpec spec = client.post()
                     .uri(endpoint.baseUrl() + "/chat/completions")
-                    .header("Authorization", "Bearer " + endpoint.apiKey())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .accept(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON);
+            if (StringUtils.hasText(endpoint.apiKey())) {
+                spec = spec.header("Authorization", "Bearer " + endpoint.apiKey());
+            }
+            String responseBody = spec
                     .body(body)
                     .retrieve()
                     .body(String.class);
@@ -129,7 +175,27 @@ public class HttpAiGateway implements AiGateway {
         } catch (AiProviderException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new AiProviderException("AI_PROVIDER_UNAVAILABLE", HttpStatus.BAD_GATEWAY, "Failed to reach AI provider endpoint.");
+            Throwable cause = ex.getCause();
+            log.warn("AI provider request failed [provider={}, type={}, cause={}]",
+                    endpoint.providerType(),
+                    ex.getClass().getSimpleName(),
+                    cause != null ? cause.getClass().getSimpleName() : "none");
+            if (ex instanceof HttpTimeoutException || cause instanceof HttpTimeoutException) {
+                throw new AiProviderException(
+                        "AI_PROVIDER_TIMEOUT",
+                        HttpStatus.GATEWAY_TIMEOUT,
+                        isLocal
+                                ? "Local model timed out while loading or generating. Please wait a moment and retry."
+                                : "AI provider request timed out. Please retry."
+                );
+            }
+            throw new AiProviderException(
+                    "AI_PROVIDER_UNAVAILABLE",
+                    HttpStatus.BAD_GATEWAY,
+                    isLocal
+                            ? "Could not reach local AI server. Confirm Ollama or LM Studio is running on your PC."
+                            : "Failed to reach AI provider endpoint."
+            );
         }
     }
 
@@ -248,6 +314,20 @@ public class HttpAiGateway implements AiGateway {
             }
         }
         return trimmed.trim();
+    }
+
+    private boolean isLoopbackBaseUrl(String baseUrl) {
+        try {
+            URI uri = URI.create(baseUrl);
+            String host = uri.getHost();
+            if (host == null) {
+                return false;
+            }
+            String lower = host.toLowerCase(Locale.ROOT);
+            return "localhost".equals(lower) || "127.0.0.1".equals(lower) || "::1".equals(lower) || "[::1]".equals(lower);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private String trimTrailingSlash(String url) {

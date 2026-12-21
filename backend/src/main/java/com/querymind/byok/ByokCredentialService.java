@@ -70,7 +70,9 @@ public class ByokCredentialService {
         workspaceService.getWorkspace(ctx, workspaceId);
         String provider = normalizeProvider(request.providerType());
         String normalizedBaseUrl = normalizeBaseUrl(request.baseUrl());
-        String rawKey = request.apiKey().trim();
+        String rawKey = "LOCAL_OPENAI".equals(provider) && !StringUtils.hasText(request.apiKey())
+                ? "local-no-key"
+                : request.apiKey().trim();
         String credentialId = UUID.randomUUID().toString();
 
         boolean makeActive = Boolean.TRUE.equals(request.setAsActive())
@@ -377,8 +379,8 @@ public class ByokCredentialService {
 
     private String normalizeProvider(String providerType) {
         String upper = providerType.trim().toUpperCase(Locale.ROOT);
-        if (!"GEMINI".equals(upper) && !"OPENAI_COMPATIBLE".equals(upper)) {
-            throw new ByokCredentialBadRequestException("Provider type must be GEMINI or OPENAI_COMPATIBLE.");
+        if (!"GEMINI".equals(upper) && !"OPENAI_COMPATIBLE".equals(upper) && !"LOCAL_OPENAI".equals(upper)) {
+            throw new ByokCredentialBadRequestException("Provider type must be GEMINI, OPENAI_COMPATIBLE, or LOCAL_OPENAI.");
         }
         return upper;
     }
@@ -395,6 +397,9 @@ public class ByokCredentialService {
     }
 
     static String maskApiKey(String rawKey) {
+        if ("local-no-key".equals(rawKey)) {
+            return "local (no key)";
+        }
         if (rawKey.length() <= 8) {
             return "****" + rawKey.substring(Math.max(0, rawKey.length() - 2));
         }
