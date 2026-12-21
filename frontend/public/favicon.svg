@@ -1,8 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#080B12"/>
-  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
-  <ellipse cx="14.5" cy="9.5" rx="7.5" ry="2.75" stroke="#8B7CFF" stroke-width="1.75"/>
-  <path d="M7 9.5v5.5c0 1.52 3.36 2.75 7.5 2.75s7.5-1.23 7.5-2.75V9.5" stroke="#8B7CFF" stroke-width="1.75"/>
-  <path d="M7 15v5.5c0 1.52 3.36 2.75 7.5 2.75 1.85 0 3.55-.25 4.86-.66" stroke="#8B7CFF" stroke-width="1.75" stroke-linecap="round"/>
-  <path d="M23.5 16.5l1.15 2.85 2.85 1.15-2.85 1.15-1.15 2.85-1.15-2.85-2.85-1.15 2.85-1.15 1.15-2.85z" fill="#39D5C8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#111927" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="rgba(182, 208, 226, 0.22)" stroke-width="1.5" />
+  <!-- Top ellipse (open on top-right for node + AI spark) -->
+  <path
+    d="M41.2 19.6C38.6 18.2 35.1 17.5 31.2 17.5C23.5 17.5 17.2 20.5 17.2 24.2C17.2 27.9 23.5 30.9 31.2 30.9C38.9 30.9 45.2 27.9 45.2 24.2"
+    stroke="#B5CFE3"
+    stroke-width="2.9"
+    stroke-linecap="round"
+  />
+  <!-- Middle cylinder band -->
+  <path
+    d="M17.2 24.2V34.1C17.2 37.8 23.5 40.8 31.2 40.8C38.9 40.8 45.2 37.8 45.2 34.1V24.2"
+    stroke="#B5CFE3"
+    stroke-width="2.9"
+    stroke-linecap="round"
+  />
+  <!-- Bottom cylinder band -->
+  <path
+    d="M17.2 34.1V43.8C17.2 47.5 23.5 50.5 31.2 50.5C38.9 50.5 45.2 47.5 45.2 43.8V34.1"
+    stroke="#B5CFE3"
+    stroke-width="2.9"
+    stroke-linecap="round"
+  />
+  <!-- Inner divider curve -->
+  <path
+    d="M17.2 32.1C19.6 35 25 36.8 31.2 36.8C37.4 36.8 42.8 35 45.2 32.1"
+    stroke="#B5CFE3"
+    stroke-width="2.3"
+    stroke-linecap="round"
+    opacity="0.92"
+  />
+  <path
+    d="M17.2 41.8C19.6 44.7 25 46.5 31.2 46.5C37.4 46.5 42.8 44.7 45.2 41.8"
+    stroke="#B5CFE3"
+    stroke-width="2.3"
+    stroke-linecap="round"
+    opacity="0.92"
+  />
+  <!-- Connected AI node dot + connector line -->
+  <circle cx="40.6" cy="27.4" r="2.7" fill="#B5CFE3" />
+  <path d="M41.8 26.2L46.1 21.8" stroke="#B5CFE3" stroke-width="2.3" stroke-linecap="round" />
+  <!-- 4-point AI spark star -->
+  <path
+    d="M47.6 15.6L49.15 20.1L53.65 21.65L49.15 23.2L47.6 27.7L46.05 23.2L41.55 21.65L46.05 20.1L47.6 15.6Z"
+    fill="#B5CFE3"
+  />
 </svg>

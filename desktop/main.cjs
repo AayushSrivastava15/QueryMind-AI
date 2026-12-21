@@ -214,6 +214,7 @@ async function boot() {
     minWidth: 980,
     minHeight: 640,
     title: "QueryMind AI",
+    icon: path.join(__dirname, "icon.png"),
     autoHideMenuBar: true,
     titleBarStyle: "hidden",
     titleBarOverlay:

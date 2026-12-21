@@ -19,6 +19,8 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "icon.png",
+      "icon.ico",
       "package.json"
     ],
     "extraResources": [
@@ -32,6 +34,7 @@
       }
     ],
     "win": {
+      "icon": "icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -46,6 +49,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "mac": {
+      "icon": "icon.png",
       "category": "public.app-category.developer-tools",
       "target": ["dmg"]
     }
