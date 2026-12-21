@@ -71,6 +71,11 @@ public class QuerySessionEntity {
         this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
+    public void rename(String newTitle) {
+        this.title = newTitle;
+        this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
     public String getId() {
         return id;
     }

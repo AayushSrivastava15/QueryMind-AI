@@ -3,14 +3,20 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-tight",
+  "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium tracking-tight",
   {
     variants: {
       variant: {
-        default: "border-white/10 bg-[#121A2B] text-[#929CB2]",
-        accent: "border-[#8B7CFF]/35 bg-[#8B7CFF]/12 text-[#B8A8FF]",
-        teal: "border-[#39D5C8]/30 bg-[#39D5C8]/10 text-[#39D5C8]",
-        amber: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+        default:
+          "border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] text-[var(--qm-text-secondary)]",
+        accent:
+          "border-[var(--qm-accent)]/30 bg-[var(--qm-accent-soft)] text-[var(--qm-accent)]",
+        teal:
+          "border-[var(--qm-success)]/30 bg-[var(--qm-success-soft)] text-[var(--qm-success)]",
+        amber:
+          "border-[var(--qm-warning)]/30 bg-[var(--qm-warning-soft)] text-[var(--qm-warning)]",
+        danger:
+          "border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] text-[var(--qm-error)]",
       },
     },
     defaultVariants: {

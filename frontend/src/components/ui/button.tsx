@@ -3,23 +3,27 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B7CFF]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080B12] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:scale-[0.98]",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--qm-accent)]/60 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--qm-bg)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:scale-[0.99]",
   {
     variants: {
       variant: {
         primary:
-          "bg-[#8B7CFF] text-[#080B12] font-semibold shadow-[0_0_24px_rgba(139,124,255,0.28)] hover:bg-[#9E92FF] hover:shadow-[0_0_30px_rgba(139,124,255,0.42)]",
+          "bg-[var(--qm-accent)] text-[var(--qm-accent-fg)] font-medium shadow-[var(--qm-shadow-sm)] hover:bg-[var(--qm-accent-hover)]",
         secondary:
-          "bg-[#121A2B] text-[#F5F7FF] border border-white/10 hover:border-white/20 hover:bg-[#172238]",
-        ghost: "text-[#929CB2] hover:text-[#F5F7FF] hover:bg-white/5",
+          "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] border border-[var(--qm-border)] hover:border-[var(--qm-border-strong)] hover:bg-[var(--qm-bg-secondary)]",
+        ghost:
+          "text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] hover:bg-[var(--qm-accent-soft)]",
         outline:
-          "border border-[#8B7CFF]/35 bg-[#8B7CFF]/10 text-[#B8A8FF] hover:bg-[#8B7CFF]/20 hover:border-[#8B7CFF]/55",
-        teal: "border border-[#39D5C8]/35 bg-[#39D5C8]/12 text-[#39D5C8] hover:bg-[#39D5C8]/20",
+          "border border-[var(--qm-accent)]/40 bg-[var(--qm-accent-soft)] text-[var(--qm-accent)] hover:bg-[var(--qm-accent)]/20",
+        teal:
+          "border border-[var(--qm-success)]/35 bg-[var(--qm-success-soft)] text-[var(--qm-success)] hover:opacity-90",
+        danger:
+          "bg-[var(--qm-error)] text-white hover:opacity-90",
       },
       size: {
         sm: "h-8 px-3 text-xs",
-        md: "h-10 px-4 text-sm",
-        lg: "h-11 px-6 text-sm",
+        md: "h-9 px-4 text-sm",
+        lg: "h-10 px-5 text-sm",
       },
     },
     defaultVariants: {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark scroll-smooth">
+<html lang="en" data-theme="light" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,7 +14,7 @@
       property="og:description"
       content="Turn natural language into powerful SQL queries. Connect Oracle and PostgreSQL, validate generated SQL, and uncover insights without writing SQL manually."
     />
-    <meta name="theme-color" content="#080B12" />
+    <meta name="theme-color" content="#E7ECEF" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,7 +31,7 @@
       />
     </noscript>
   </head>
-  <body class="bg-[#080B12] text-[#F5F7FF] antialiased selection:bg-[#8B7CFF]/30 selection:text-[#F5F7FF]">
+  <body class="bg-[var(--qm-bg)] text-[var(--qm-text)] antialiased selection:bg-[var(--qm-accent-soft)] selection:text-[var(--qm-text)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

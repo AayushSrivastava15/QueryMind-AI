@@ -185,3 +185,131 @@ export interface GenerateSqlPayload {
   byokApiKey?: string;
   byokModel?: string;
 }
+
+export type ApprovalStatus =
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "EXECUTING"
+  | "CONSUMED"
+  | "REJECTED"
+  | "INVALIDATED"
+  | "EXPIRED";
+
+export type ExecutionOutcome =
+  | "SUCCEEDED"
+  | "ROLLED_BACK"
+  | "FAILED"
+  | "TIMED_OUT"
+  | "INDETERMINATE";
+
+export interface ApprovalDto {
+  id: string;
+  workspaceId: string;
+  connectionId: string;
+  generatedQueryId: string | null;
+  sqlText: string;
+  sqlSha256: string;
+  astHash: string;
+  operationType: SqlOperationType;
+  policyDecision: PolicyDecisionType;
+  connectionConfigVersion: number;
+  targetFingerprint: string;
+  status: ApprovalStatus;
+  expiresAt: string;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface ColumnInfo {
+  name: string;
+  dataType: string;
+}
+
+export interface PagedResultResponse {
+  executionId: string;
+  columns: ColumnInfo[];
+  rows: (string | number | boolean | null)[][];
+  page: number;
+  pageSize: number;
+  totalBufferedRows: number;
+  filteredRows: number;
+  truncated: boolean;
+  expiresAt: string;
+}
+
+export interface ExecutionResponse {
+  executionId: string;
+  approvalId: string;
+  operationType: SqlOperationType;
+  outcome: ExecutionOutcome;
+  rowCount: number;
+  truncated: boolean;
+  durationMs: number;
+  sanitizedError: string | null;
+  initialPage: PagedResultResponse | null;
+  createdAt: string;
+}
+
+export type ByokProviderType = "OPENAI_COMPATIBLE" | "GEMINI";
+
+export interface ByokCredentialDto {
+  id: string;
+  workspaceId: string;
+  label: string;
+  providerType: ByokProviderType;
+  baseUrl: string | null;
+  modelName: string;
+  keyFingerprint: string;
+  maskedHint: string;
+  active: boolean;
+  status: "ACTIVE" | "REVOKED";
+  usageCount: number;
+  uptimeSeconds: number;
+  lastUsedAt: string | null;
+  lastUsedStatus: "SUCCEEDED" | "FAILED" | null;
+  lastErrorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  revokedAt: string | null;
+}
+
+export interface ByokUsageEventDto {
+  id: string;
+  credentialId: string;
+  eventType:
+    | "KEY_CREATED"
+    | "KEY_ACTIVATED"
+    | "KEY_ROTATED"
+    | "KEY_REVOKED"
+    | "INFERENCE_USED"
+    | "INFERENCE_FAILED";
+  outcome: "SUCCEEDED" | "FAILED";
+  modelName: string | null;
+  connectionId: string | null;
+  sessionId: string | null;
+  latencyMs: number | null;
+  errorCode: string | null;
+  createdAt: string;
+}
+
+export interface ByokHistoryResponse {
+  credential: ByokCredentialDto;
+  successCount: number;
+  failedCount: number;
+  events: ByokUsageEventDto[];
+}
+
+export interface CreateByokCredentialPayload {
+  label: string;
+  providerType: ByokProviderType;
+  baseUrl?: string;
+  modelName: string;
+  apiKey: string;
+  setAsActive?: boolean;
+}
+
+export interface RotateByokCredentialPayload {
+  apiKey: string;
+  modelName?: string;
+  baseUrl?: string;
+}

@@ -4,13 +4,13 @@ import { tokenizeSql, type SqlTokenType } from "../../lib/sqlHighlight";
 import { cn } from "../../lib/utils";
 
 const TOKEN_CLASSES: Record<SqlTokenType, string> = {
-  keyword: "text-[#B8A8FF] font-medium",
-  function: "text-[#39D5C8]",
-  string: "text-amber-300",
-  number: "text-emerald-300",
-  comment: "text-[#68738A] italic",
-  operator: "text-[#929CB2]",
-  plain: "text-[#F5F7FF]",
+  keyword: "text-[var(--qm-code-keyword)] font-semibold",
+  function: "text-[var(--qm-code-fn)]",
+  string: "text-[var(--qm-code-string)]",
+  number: "text-[var(--qm-code-number)]",
+  comment: "text-[var(--qm-code-comment)] italic",
+  operator: "text-[var(--qm-text-secondary)]",
+  plain: "text-[var(--qm-text)]",
 };
 
 export function SqlEditor({
@@ -38,24 +38,24 @@ export function SqlEditor({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-lg border border-white/10 bg-[#080B12] text-left",
+        "overflow-hidden rounded-lg border border-[var(--qm-border)] bg-[var(--qm-code-bg)] text-left",
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-white/8 bg-[#0D1220] px-3 py-2">
+      <div className="flex items-center justify-between border-b border-[var(--qm-border)] bg-[var(--qm-code-header)] px-3 py-1.5">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-[#39D5C8]" />
-          <span className="font-[var(--font-mono)] text-[11px] uppercase tracking-wider text-[#929CB2]">
-            {dialectLabel ?? "SQL Preview"}
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--qm-accent)]" />
+          <span className="font-[var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-[var(--qm-text-secondary)]">
+            {dialectLabel ?? "SQL"}
           </span>
         </div>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#929CB2] transition-colors hover:bg-white/8 hover:text-[#F5F7FF] cursor-pointer"
+          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
           aria-label="Copy SQL"
         >
-          {copied ? <Check className="h-3 w-3 text-[#39D5C8]" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-[var(--qm-success)]" /> : <Copy className="h-3 w-3" />}
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
@@ -66,7 +66,7 @@ export function SqlEditor({
               const tokens = tokenizeSql(line);
               return (
                 <tr key={lineIndex}>
-                  <td className="w-7 select-none pr-3 text-right text-[11px] text-[#525C72]">
+                  <td className="w-7 select-none pr-3 text-right text-[11px] text-[var(--qm-text-muted)]">
                     {lineIndex + 1}
                   </td>
                   <td className="whitespace-pre">

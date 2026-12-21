@@ -27,7 +27,7 @@ interface RequestOptions {
 }
 
 async function apiRequest<T>(
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
@@ -106,6 +106,14 @@ export function apiPut<T>(
   token?: string,
 ): Promise<ApiResponse<T>> {
   return apiRequest<T>("PUT", path, { body, token });
+}
+
+export function apiPatch<T>(
+  path: string,
+  body: unknown,
+  token?: string,
+): Promise<ApiResponse<T>> {
+  return apiRequest<T>("PATCH", path, { body, token });
 }
 
 export function apiDelete<T>(path: string, token?: string): Promise<ApiResponse<T>> {

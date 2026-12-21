@@ -1,14 +1,20 @@
 package com.querymind.common.exception;
 
 import com.querymind.ai.AiProviderException;
+import com.querymind.byok.ByokCredentialBadRequestException;
+import com.querymind.byok.ByokCredentialNotFoundException;
 import com.querymind.common.api.ApiError;
 import com.querymind.common.api.ApiResponse;
 import com.querymind.common.config.CorrelationAndSecurityHeadersFilter;
 import com.querymind.connection.ConnectionNotFoundException;
 import com.querymind.connection.ConnectionSecurityException;
 import com.querymind.connection.DatabaseConnectivityException;
+import com.querymind.execution.ApprovalConflictException;
+import com.querymind.execution.ApprovalExpiredException;
+import com.querymind.execution.ApprovalNotFoundException;
 import com.querymind.query.QuerySessionConflictException;
 import com.querymind.query.QuerySessionNotFoundException;
+import com.querymind.results.ResultBufferExpiredException;
 import com.querymind.workspace.WorkspaceAccessDeniedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -82,12 +88,34 @@ public class GlobalExceptionHandler {
         return buildError(status, ex.errorCode(), ex.getMessage(), null, request);
     }
 
-    @ExceptionHandler({ConnectionNotFoundException.class, QuerySessionNotFoundException.class})
+    @ExceptionHandler({
+        ConnectionNotFoundException.class,
+        QuerySessionNotFoundException.class,
+        ApprovalNotFoundException.class,
+        ByokCredentialNotFoundException.class
+    })
     public ResponseEntity<ApiResponse<Void>> handleDomainNotFound(
             RuntimeException ex,
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(ApprovalConflictException.class)
+    public ResponseEntity<ApiResponse<Void>> handleApprovalConflict(
+            ApprovalConflictException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.CONFLICT, "APPROVAL_CONFLICT", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler({ApprovalExpiredException.class, ResultBufferExpiredException.class})
+    public ResponseEntity<ApiResponse<Void>> handleGone(
+            RuntimeException ex,
+            HttpServletRequest request
+    ) {
+        String code = ex instanceof ResultBufferExpiredException ? "RESULT_EXPIRED" : "APPROVAL_EXPIRED";
+        return buildError(HttpStatus.GONE, code, ex.getMessage(), null, request);
     }
 
     @ExceptionHandler(QuerySessionConflictException.class)
@@ -104,6 +132,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildError(HttpStatus.UNPROCESSABLE_ENTITY, "DATABASE_CONNECTIVITY_ERROR", ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(ByokCredentialBadRequestException.class)
+    public ResponseEntity<ApiResponse<Void>> handleByokBadRequest(
+            ByokCredentialBadRequestException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.BAD_REQUEST, "BYOK_INVALID_REQUEST", ex.getMessage(), null, request);
     }
 
     @ExceptionHandler(AiProviderException.class)
@@ -136,7 +172,8 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         String traceId = resolveTraceId(request);
-        log.error("Unhandled application error [traceId={}, type={}]", traceId, ex.getClass().getSimpleName());
+        String causeType = ex.getCause() != null ? ex.getCause().getClass().getSimpleName() : "none";
+        log.error("Unhandled application error [traceId={}, type={}, cause={}]", traceId, ex.getClass().getSimpleName(), causeType);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error(new ApiError("INTERNAL_ERROR", "An unexpected internal error occurred."), traceId));
     }

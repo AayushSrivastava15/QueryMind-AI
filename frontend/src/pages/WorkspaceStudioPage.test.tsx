@@ -23,7 +23,16 @@ vi.mock("../services/studioApi", () => ({
   listQuerySessions: vi.fn(),
   createQuerySession: vi.fn(),
   getQuerySession: vi.fn(),
+  renameQuerySession: vi.fn(),
+  deleteQuerySession: vi.fn(),
+  generateIncognitoSqlTurn: vi.fn(),
   generateSqlTurn: vi.fn(),
+  listByokKeys: vi.fn(),
+  createByokKey: vi.fn(),
+  activateByokKey: vi.fn(),
+  rotateByokKey: vi.fn(),
+  revokeByokKey: vi.fn(),
+  fetchByokKeyHistory: vi.fn(),
 }));
 
 describe("WorkspaceStudioPage", () => {
@@ -83,6 +92,7 @@ describe("WorkspaceStudioPage", () => {
     });
 
     vi.mocked(studioApi.listQuerySessions).mockResolvedValue([]);
+    vi.mocked(studioApi.listByokKeys).mockResolvedValue([]);
   });
 
   it("loads connections and schema and generates AST-governed SQL from natural language", async () => {
@@ -130,7 +140,7 @@ describe("WorkspaceStudioPage", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Sales PG")).toBeInTheDocument();
+    expect((await screen.findAllByText("Sales PG")).length).toBeGreaterThanOrEqual(1);
     expect(await screen.findByText("customers")).toBeInTheDocument();
 
     const input = screen.getByLabelText(/Natural language database question/i);

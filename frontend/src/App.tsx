@@ -1,14 +1,17 @@
 import { BrowserRouter } from "react-router-dom";
 import { AppRoutes } from "./app/routes";
+import { ThemeProvider } from "./components/theme/ThemeProvider";
 import { AuthProvider } from "./features/auth/AuthContext";
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

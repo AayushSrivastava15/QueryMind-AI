@@ -3,7 +3,11 @@ package com.querymind.connection;
 import com.querymind.audit.AuditService;
 import com.querymind.auth.SecurityContext;
 import com.querymind.common.config.AppProperties;
+import com.querymind.execution.ApprovalStatus;
+import com.querymind.execution.SqlApprovalRepository;
 import com.querymind.workspace.WorkspaceService;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +31,7 @@ public class ConnectionService {
     private final TargetDataSourceFactory dataSourceFactory;
     private final AppProperties appProperties;
     private final AuditService auditService;
+    private final SqlApprovalRepository approvalRepository;
     private final Map<DatabaseEngine, DatabaseAdapter> adapters;
 
     public ConnectionService(
@@ -38,6 +43,7 @@ public class ConnectionService {
             TargetDataSourceFactory dataSourceFactory,
             AppProperties appProperties,
             AuditService auditService,
+            SqlApprovalRepository approvalRepository,
             List<DatabaseAdapter> adapterBeans
     ) {
         this.workspaceService = workspaceService;
@@ -48,6 +54,7 @@ public class ConnectionService {
         this.dataSourceFactory = dataSourceFactory;
         this.appProperties = appProperties;
         this.auditService = auditService;
+        this.approvalRepository = approvalRepository;
         this.adapters = new EnumMap<>(DatabaseEngine.class);
         for (DatabaseAdapter adapter : adapterBeans) {
             this.adapters.put(adapter.engine(), adapter);
@@ -163,6 +170,13 @@ public class ConnectionService {
                 newIv
         );
         DatabaseConnectionEntity saved = connectionRepository.save(entity);
+        approvalRepository.invalidateOpenForConnection(
+                connectionId,
+                ApprovalStatus.PENDING_APPROVAL,
+                ApprovalStatus.APPROVED,
+                ApprovalStatus.INVALIDATED,
+                OffsetDateTime.now(ZoneOffset.UTC)
+        );
         poolManager.evictPool(connectionId);
 
         auditService.recordEvent(
@@ -184,6 +198,13 @@ public class ConnectionService {
         String engine = entity.getEngine().name();
         String label = entity.getLabel();
 
+        approvalRepository.invalidateOpenForConnection(
+                connectionId,
+                ApprovalStatus.PENDING_APPROVAL,
+                ApprovalStatus.APPROVED,
+                ApprovalStatus.INVALIDATED,
+                OffsetDateTime.now(ZoneOffset.UTC)
+        );
         poolManager.evictPool(connectionId);
         connectionRepository.delete(entity);
 

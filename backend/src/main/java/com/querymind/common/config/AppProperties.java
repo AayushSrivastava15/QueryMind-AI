@@ -2,6 +2,7 @@ package com.querymind.common.config;
 
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 /**
  * Externalized application configuration properties bound from application.properties / env vars.
@@ -17,8 +18,11 @@ public record AppProperties(
         ConnectionPool connectionPool,
         Schema schema,
         Ai ai,
-        Governance governance
+        Governance governance,
+        Execution execution,
+        Results results
 ) {
+    @ConstructorBinding
     public AppProperties {
         cors = cors == null ? new Cors(List.of()) : cors;
         firebase = firebase == null ? new Firebase(false, "", "") : firebase;
@@ -28,6 +32,23 @@ public record AppProperties(
         schema = schema == null ? new Schema(300, 15) : schema;
         ai = ai == null ? new Ai("OPENAI_COMPATIBLE", "", "", "", 30000) : ai;
         governance = governance == null ? new Governance(500) : governance;
+        execution = execution == null ? new Execution(300, 15, 500, 100) : execution;
+        results = results == null ? new Results(600, 500, 64) : results;
+    }
+
+    public AppProperties(
+            String environment,
+            String version,
+            Cors cors,
+            Firebase firebase,
+            Security security,
+            Ssrf ssrf,
+            ConnectionPool connectionPool,
+            Schema schema,
+            Ai ai,
+            Governance governance
+    ) {
+        this(environment, version, cors, firebase, security, ssrf, connectionPool, schema, ai, governance, null, null);
     }
 
     public record Cors(List<String> allowedOrigins) {
@@ -90,6 +111,32 @@ public record AppProperties(
     public record Governance(int defaultSelectRowLimit) {
         public Governance {
             defaultSelectRowLimit = defaultSelectRowLimit > 0 ? defaultSelectRowLimit : 500;
+        }
+    }
+
+    public record Execution(
+            long approvalTtlSeconds,
+            int queryTimeoutSeconds,
+            int maxSelectRows,
+            int maxWriteAffectedRows
+    ) {
+        public Execution {
+            approvalTtlSeconds = approvalTtlSeconds > 0 ? approvalTtlSeconds : 300;
+            queryTimeoutSeconds = queryTimeoutSeconds > 0 ? queryTimeoutSeconds : 15;
+            maxSelectRows = maxSelectRows > 0 ? maxSelectRows : 500;
+            maxWriteAffectedRows = maxWriteAffectedRows > 0 ? maxWriteAffectedRows : 100;
+        }
+    }
+
+    public record Results(
+            long bufferTtlSeconds,
+            int maxExportRows,
+            int maxBufferedResults
+    ) {
+        public Results {
+            bufferTtlSeconds = bufferTtlSeconds > 0 ? bufferTtlSeconds : 600;
+            maxExportRows = maxExportRows > 0 ? maxExportRows : 500;
+            maxBufferedResults = maxBufferedResults > 0 ? maxBufferedResults : 64;
         }
     }
 }

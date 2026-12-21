@@ -5,11 +5,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.querymind.ai.AiGateway;
 import com.querymind.ai.AiGenerationRequest;
+import com.querymind.ai.AiProviderException;
 import com.querymind.ai.AiSqlCandidate;
 import com.querymind.ai.DbErrorSanitizer;
 import com.querymind.ai.PromptBuilder;
 import com.querymind.audit.AuditService;
 import com.querymind.auth.SecurityContext;
+import com.querymind.byok.ByokCredentialService;
 import com.querymind.connection.ConnectionService;
 import com.querymind.connection.DatabaseConnectionEntity;
 import com.querymind.governance.PolicyDecisionType;
@@ -21,8 +23,11 @@ import com.querymind.schema.SchemaIntelligenceService;
 import com.querymind.schema.SchemaSlice;
 import com.querymind.workspace.WorkspaceDto;
 import com.querymind.workspace.WorkspaceService;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -48,6 +53,7 @@ public class QueryGenerationService {
     private final QuerySessionRepository sessionRepository;
     private final GeneratedQueryRepository queryRepository;
     private final AuditService auditService;
+    private final ByokCredentialService byokCredentialService;
     private final ObjectMapper objectMapper;
 
     public QueryGenerationService(
@@ -61,6 +67,7 @@ public class QueryGenerationService {
             QuerySessionRepository sessionRepository,
             GeneratedQueryRepository queryRepository,
             AuditService auditService,
+            ByokCredentialService byokCredentialService,
             ObjectMapper objectMapper
     ) {
         this.workspaceService = workspaceService;
@@ -73,6 +80,7 @@ public class QueryGenerationService {
         this.sessionRepository = sessionRepository;
         this.queryRepository = queryRepository;
         this.auditService = auditService;
+        this.byokCredentialService = byokCredentialService;
         this.objectMapper = objectMapper;
     }
 
@@ -145,6 +153,165 @@ public class QueryGenerationService {
     }
 
     @Transactional
+    public QuerySessionDto renameSession(
+            SecurityContext ctx,
+            String workspaceId,
+            String connectionId,
+            String sessionId,
+            String newTitle
+    ) {
+        DatabaseConnectionEntity conn = connectionService.requireWorkspaceConnection(ctx, workspaceId, connectionId);
+        QuerySessionEntity session = requireConnectionBoundSession(workspaceId, connectionId, sessionId);
+        String trimmed = newTitle.trim();
+        if (trimmed.length() > 160) {
+            trimmed = trimmed.substring(0, 160);
+        }
+        session.rename(trimmed);
+        QuerySessionEntity saved = sessionRepository.save(session);
+        auditService.recordEvent(
+                workspaceId,
+                connectionId,
+                ctx.userId(),
+                "QUERY_SESSION_RENAMED",
+                "SUCCEEDED",
+                conn.getEngine().name(),
+                conn.getLabel(),
+                null
+        );
+        return QuerySessionDto.summary(saved);
+    }
+
+    @Transactional
+    public void deleteSession(
+            SecurityContext ctx,
+            String workspaceId,
+            String connectionId,
+            String sessionId
+    ) {
+        DatabaseConnectionEntity conn = connectionService.requireWorkspaceConnection(ctx, workspaceId, connectionId);
+        QuerySessionEntity session = requireConnectionBoundSession(workspaceId, connectionId, sessionId);
+        sessionRepository.delete(session);
+        auditService.recordEvent(
+                workspaceId,
+                connectionId,
+                ctx.userId(),
+                "QUERY_SESSION_DELETED",
+                "SUCCEEDED",
+                conn.getEngine().name(),
+                conn.getLabel(),
+                null
+        );
+    }
+
+    /**
+     * Stateless Incognito NL-to-SQL generation: never persists a query session or turn.
+     * AST governance still runs so users can inspect and copy validated SQL without saving history.
+     */
+    @Transactional(readOnly = true)
+    public GeneratedQueryDto generateIncognitoSql(
+            SecurityContext ctx,
+            String workspaceId,
+            String connectionId,
+            GenerateSqlRequest request
+    ) {
+        WorkspaceDto workspace = workspaceService.getWorkspace(ctx, workspaceId);
+        DatabaseConnectionEntity conn = connectionService.requireWorkspaceConnection(ctx, workspaceId, connectionId);
+
+        SchemaGraph graph = schemaService.getSchema(ctx, workspaceId, connectionId);
+        SchemaSlice slice = schemaService.retrieveRelevantSlice(ctx, workspaceId, connectionId, request.prompt());
+        String sanitizedError = errorSanitizer.sanitize(request.errorFeedback());
+
+        String systemPrompt = promptBuilder.buildSystemPrompt(conn.getEngine());
+        String userPrompt = promptBuilder.buildUserPrompt(slice, List.of(), request.prompt().trim(), sanitizedError);
+
+        boolean hasTransientByok = StringUtils.hasText(request.byokApiKey());
+        ByokCredentialService.ResolvedByokSecret savedByok = null;
+        if (!hasTransientByok) {
+            savedByok = byokCredentialService.resolveActiveSecret(ctx, workspaceId).orElse(null);
+        }
+
+        String effectiveMode = (hasTransientByok || savedByok != null)
+                ? "BYOK"
+                : workspace.aiModePreference();
+        String providerType = hasTransientByok
+                ? request.byokProviderType()
+                : (savedByok != null ? savedByok.providerType() : request.byokProviderType());
+        String baseUrl = hasTransientByok
+                ? request.byokBaseUrl()
+                : (savedByok != null ? savedByok.baseUrl() : request.byokBaseUrl());
+        String apiKey = hasTransientByok
+                ? request.byokApiKey()
+                : (savedByok != null ? savedByok.plaintextApiKey() : null);
+        String modelName = hasTransientByok
+                ? request.byokModel()
+                : (savedByok != null ? savedByok.modelName() : request.byokModel());
+
+        long aiStartMs = System.currentTimeMillis();
+        AiSqlCandidate candidate;
+        try {
+            candidate = aiGateway.generateSqlCandidate(new AiGenerationRequest(
+                    effectiveMode,
+                    systemPrompt,
+                    userPrompt,
+                    providerType,
+                    baseUrl,
+                    apiKey,
+                    modelName
+            ));
+            if (savedByok != null) {
+                byokCredentialService.recordInferenceUsage(
+                        savedByok.credentialId(),
+                        workspaceId,
+                        ctx.userId(),
+                        savedByok.modelName(),
+                        connectionId,
+                        null,
+                        true,
+                        System.currentTimeMillis() - aiStartMs,
+                        null
+                );
+            }
+        } catch (RuntimeException ex) {
+            if (savedByok != null) {
+                String errCode = ex instanceof AiProviderException ape ? ape.errorCode() : "AI_PROVIDER_ERROR";
+                byokCredentialService.recordInferenceUsage(
+                        savedByok.credentialId(),
+                        workspaceId,
+                        ctx.userId(),
+                        savedByok.modelName(),
+                        connectionId,
+                        null,
+                        false,
+                        System.currentTimeMillis() - aiStartMs,
+                        errCode
+                );
+            }
+            throw ex;
+        }
+
+        SqlGovernanceResult governance = null;
+        String finalSql = null;
+        if (!candidate.needsClarification()) {
+            governance = governanceService.evaluate(candidate.sql(), conn.getEngine(), graph);
+            finalSql = governance.canonicalSql() != null ? governance.canonicalSql() : candidate.sql();
+        }
+
+        return new GeneratedQueryDto(
+                "incognito-" + UUID.randomUUID(),
+                "incognito",
+                connectionId,
+                request.prompt().trim(),
+                sanitizedError,
+                candidate.needsClarification(),
+                candidate.clarificationQuestions(),
+                finalSql,
+                candidate.explanation(),
+                governance,
+                OffsetDateTime.now(ZoneOffset.UTC)
+        );
+    }
+
+    @Transactional
     public GeneratedQueryDto generateSql(
             SecurityContext ctx,
             String workspaceId,
@@ -166,19 +333,70 @@ public class QueryGenerationService {
         String systemPrompt = promptBuilder.buildSystemPrompt(conn.getEngine());
         String userPrompt = promptBuilder.buildUserPrompt(slice, recentTurns, request.prompt().trim(), sanitizedError);
 
-        String effectiveMode = StringUtils.hasText(request.byokApiKey())
+        boolean hasTransientByok = StringUtils.hasText(request.byokApiKey());
+        ByokCredentialService.ResolvedByokSecret savedByok = null;
+        if (!hasTransientByok) {
+            savedByok = byokCredentialService.resolveActiveSecret(ctx, workspaceId).orElse(null);
+        }
+
+        String effectiveMode = (hasTransientByok || savedByok != null)
                 ? "BYOK"
                 : workspace.aiModePreference();
+        String providerType = hasTransientByok
+                ? request.byokProviderType()
+                : (savedByok != null ? savedByok.providerType() : request.byokProviderType());
+        String baseUrl = hasTransientByok
+                ? request.byokBaseUrl()
+                : (savedByok != null ? savedByok.baseUrl() : request.byokBaseUrl());
+        String apiKey = hasTransientByok
+                ? request.byokApiKey()
+                : (savedByok != null ? savedByok.plaintextApiKey() : null);
+        String modelName = hasTransientByok
+                ? request.byokModel()
+                : (savedByok != null ? savedByok.modelName() : request.byokModel());
 
-        AiSqlCandidate candidate = aiGateway.generateSqlCandidate(new AiGenerationRequest(
-                effectiveMode,
-                systemPrompt,
-                userPrompt,
-                request.byokProviderType(),
-                request.byokBaseUrl(),
-                request.byokApiKey(),
-                request.byokModel()
-        ));
+        long aiStartMs = System.currentTimeMillis();
+        AiSqlCandidate candidate;
+        try {
+            candidate = aiGateway.generateSqlCandidate(new AiGenerationRequest(
+                    effectiveMode,
+                    systemPrompt,
+                    userPrompt,
+                    providerType,
+                    baseUrl,
+                    apiKey,
+                    modelName
+            ));
+            if (savedByok != null) {
+                byokCredentialService.recordInferenceUsage(
+                        savedByok.credentialId(),
+                        workspaceId,
+                        ctx.userId(),
+                        savedByok.modelName(),
+                        connectionId,
+                        sessionId,
+                        true,
+                        System.currentTimeMillis() - aiStartMs,
+                        null
+                );
+            }
+        } catch (RuntimeException ex) {
+            if (savedByok != null) {
+                String errCode = ex instanceof AiProviderException ape ? ape.errorCode() : "AI_PROVIDER_ERROR";
+                byokCredentialService.recordInferenceUsage(
+                        savedByok.credentialId(),
+                        workspaceId,
+                        ctx.userId(),
+                        savedByok.modelName(),
+                        connectionId,
+                        sessionId,
+                        false,
+                        System.currentTimeMillis() - aiStartMs,
+                        errCode
+                );
+            }
+            throw ex;
+        }
 
         SqlGovernanceResult governance = null;
         String finalSql = null;
@@ -205,7 +423,16 @@ public class QueryGenerationService {
                 governance != null ? governance.astHash() : null
         ));
 
-        session.touch();
+        // Auto-title session from the first user prompt if still using a placeholder name
+        if (history.isEmpty() && (session.getTitle().endsWith(" Session") || "New Chat".equalsIgnoreCase(session.getTitle()))) {
+            String autoTitle = request.prompt().trim();
+            if (autoTitle.length() > 60) {
+                autoTitle = autoTitle.substring(0, 60).trim() + "…";
+            }
+            session.rename(autoTitle);
+        } else {
+            session.touch();
+        }
         sessionRepository.save(session);
 
         String auditType = candidate.needsClarification()

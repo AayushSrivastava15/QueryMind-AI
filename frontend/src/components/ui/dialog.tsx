@@ -20,29 +20,29 @@ export function DialogContent({
 }) {
   return (
     <BaseDialog.Portal>
-      <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
+      <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-[var(--qm-backdrop)] backdrop-blur-[2px] transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <BaseDialog.Popup
           className={cn(
-            "relative w-full max-w-lg rounded-xl border border-white/12 bg-[#0D1220] p-6 text-[#F5F7FF] shadow-2xl transition-all data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
+            "relative w-full max-w-lg rounded-xl border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-6 text-[var(--qm-text)] shadow-[var(--qm-shadow-lg)] transition-all data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
             className,
           )}
           {...props}
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <BaseDialog.Title className="font-[var(--font-display)] text-lg font-semibold text-[#F5F7FF]">
+              <BaseDialog.Title className="font-[var(--font-display)] text-lg font-semibold text-[var(--qm-text)]">
                 {title}
               </BaseDialog.Title>
               {description ? (
-                <BaseDialog.Description className="mt-1 text-sm text-[#929CB2]">
+                <BaseDialog.Description className="mt-1 text-sm text-[var(--qm-text-secondary)]">
                   {description}
                 </BaseDialog.Description>
               ) : null}
             </div>
             <BaseDialog.Close
               aria-label="Close dialog"
-              className="rounded-md p-1.5 text-[#929CB2] transition-colors hover:bg-white/10 hover:text-[#F5F7FF] cursor-pointer"
+              className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </BaseDialog.Close>

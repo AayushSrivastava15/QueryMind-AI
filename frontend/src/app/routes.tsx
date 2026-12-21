@@ -17,6 +17,11 @@ const WorkspaceStudioPage = lazy(() =>
     default: m.WorkspaceStudioPage,
   })),
 );
+const SettingsPage = lazy(() =>
+  import("../pages/SettingsPage").then((m) => ({
+    default: m.SettingsPage,
+  })),
+);
 const FoundationHomePage = lazy(() =>
   import("../features/foundation/FoundationHomePage").then((m) => ({
     default: m.FoundationHomePage,
@@ -96,6 +101,16 @@ export function AppRoutes() {
               <PageTransition>
                 <RequireAuth>
                   <WorkspaceStudioPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <SettingsPage />
                 </RequireAuth>
               </PageTransition>
             }
