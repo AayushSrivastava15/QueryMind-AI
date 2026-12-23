@@ -451,7 +451,7 @@ export function WorkspacesPage() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-4 py-7 sm:px-6 lg:px-10">
+        <main className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-7 sm:px-6 xl:px-10">
           {/* Heading row */}
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -467,54 +467,54 @@ export function WorkspacesPage() {
 
         {/* Real statistics strip + search/filter */}
         {!loading && workspaces.length > 0 ? (
-          <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
-              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
-                <Layers className="h-4 w-4 text-[var(--qm-accent)]" />
-                <div>
+          <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:flex xl:flex-wrap xl:items-center">
+              <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
+                <Layers className="h-4 w-4 shrink-0 text-[var(--qm-accent)]" />
+                <div className="min-w-0">
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.total}
                   </div>
-                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">Workspaces</div>
+                  <div className="mt-1 whitespace-nowrap text-xs text-[var(--qm-text-secondary)]">Workspaces</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
-                <Server className="h-4 w-4 text-[var(--qm-accent)]" />
-                <div>
+              <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
+                <Server className="h-4 w-4 shrink-0 text-[var(--qm-accent)]" />
+                <div className="min-w-0">
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.totalConnections}
                   </div>
-                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">Connections</div>
+                  <div className="mt-1 whitespace-nowrap text-xs text-[var(--qm-text-secondary)]">Connections</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
-                <Database className="h-4 w-4 text-[var(--qm-accent-secondary)]" />
-                <div>
+              <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
+                <Database className="h-4 w-4 shrink-0 text-[var(--qm-accent-secondary)]" />
+                <div className="min-w-0">
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.managedCount}
                   </div>
-                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">Managed API</div>
+                  <div className="mt-1 whitespace-nowrap text-xs text-[var(--qm-text-secondary)]">Managed API</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
-                <KeyRound className="h-4 w-4 text-[var(--qm-success)]" />
-                <div>
+              <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2 shadow-[var(--qm-shadow-sm)]">
+                <KeyRound className="h-4 w-4 shrink-0 text-[var(--qm-success)]" />
+                <div className="min-w-0">
                   <div className="text-sm font-semibold leading-none text-[var(--qm-text)]">
                     {stats.byokCount}
                   </div>
-                  <div className="mt-1 text-xs text-[var(--qm-text-secondary)]">BYOK</div>
+                  <div className="mt-1 whitespace-nowrap text-xs text-[var(--qm-text-secondary)]">BYOK</div>
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="inline-flex rounded-lg border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] p-0.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap">
+              <div className="inline-flex w-fit shrink-0 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] p-0.5">
                 {(["ALL", "QUERYMIND_API", "BYOK"] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => setModeFilter(mode)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       modeFilter === mode
                         ? "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
                         : "text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)]"
@@ -525,7 +525,7 @@ export function WorkspacesPage() {
                 ))}
               </div>
 
-              <div className="relative w-full sm:w-64">
+              <div className="relative w-full min-w-0 sm:min-w-[200px] sm:flex-1 xl:w-64 xl:flex-none">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--qm-text-muted)]" />
                 <input
                   type="search"
@@ -533,7 +533,7 @@ export function WorkspacesPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search workspaces..."
-                  className="qm-input py-1.5 pl-8 pr-3 text-xs"
+                  className="qm-input w-full py-1.5 pl-8 pr-3 text-xs"
                 />
               </div>
             </div>
@@ -589,11 +589,11 @@ export function WorkspacesPage() {
             </Button>
           </Card>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
             {filteredWorkspaces.map((workspace) => (
               <Card
                 key={workspace.id}
-                className="flex flex-col justify-between p-5 transition-colors hover:border-[var(--qm-border-strong)]"
+                className="flex min-w-0 flex-col justify-between p-5 transition-colors hover:border-[var(--qm-border-strong)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2.5">
@@ -678,7 +678,7 @@ export function WorkspacesPage() {
                   </p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--qm-border)] pt-3.5">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--qm-border)] pt-3.5">
                   <Link
                     to={`/workspaces/${workspace.id}`}
                     onClick={() => {
@@ -688,18 +688,19 @@ export function WorkspacesPage() {
                         // ignore storage failures
                       }
                     }}
-                    className={buttonVariants({ variant: "primary", size: "sm" })}
+                    className={`${buttonVariants({ variant: "primary", size: "sm" })} shrink-0 whitespace-nowrap`}
                   >
                     Open Studio
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => openEditDialog(workspace)}
                       aria-label={`Edit ${workspace.name}`}
+                      className="whitespace-nowrap"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Edit</span>
@@ -709,7 +710,7 @@ export function WorkspacesPage() {
                       size="sm"
                       onClick={() => setDeletingTarget(workspace)}
                       aria-label={`Delete ${workspace.name}`}
-                      className="text-[var(--qm-error)] hover:bg-[var(--qm-error-soft)] hover:text-[var(--qm-error)]"
+                      className="whitespace-nowrap text-[var(--qm-error)] hover:bg-[var(--qm-error-soft)] hover:text-[var(--qm-error)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Delete</span>
@@ -756,7 +757,7 @@ export function WorkspacesPage() {
             </div>
             <Link
               to="/settings?tab=security"
-              className={buttonVariants({ variant: "secondary", size: "sm" })}
+              className={`${buttonVariants({ variant: "secondary", size: "sm" })} shrink-0 whitespace-nowrap`}
             >
               <KeyRound className="h-3.5 w-3.5" />
               Key Vault &amp; Audit
