@@ -260,6 +260,35 @@ export interface LocalRuntimeStatus {
   models: string[];
 }
 
+export type ActivityEventStatus =
+  | "PENDING"
+  | "RUNNING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED";
+
+export interface ActivityEvent {
+  id: string;
+  stage: string;
+  label: string;
+  message: string;
+  status: ActivityEventStatus;
+  timestamp: string;
+  durationMs: number | null;
+}
+
+export interface StreamTokenEvent {
+  field: "sql" | "explanation" | "clarification" | string;
+  delta: string;
+  timestamp: string;
+}
+
+export interface StreamDoneEvent {
+  status: "COMPLETED" | "CANCELLED" | "FAILED" | string;
+  timestamp: string;
+  traceId?: string;
+}
+
 export interface ByokCredentialDto {
   id: string;
   workspaceId: string;

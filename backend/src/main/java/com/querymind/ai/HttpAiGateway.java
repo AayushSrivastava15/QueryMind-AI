@@ -2,15 +2,25 @@ package com.querymind.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.querymind.ai.stream.JsonStreamFieldExtractor;
 import com.querymind.common.config.AppProperties;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -37,6 +47,8 @@ public class HttpAiGateway implements AiGateway {
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
     private final RestClient localRestClient;
+    private final HttpClient streamingHttpClient;
+    private final HttpClient localStreamingHttpClient;
 
     public HttpAiGateway(AppProperties appProperties, ObjectMapper objectMapper) {
         this.appProperties = appProperties;
@@ -45,6 +57,7 @@ public class HttpAiGateway implements AiGateway {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(timeout)
                 .build();
+        this.streamingHttpClient = httpClient;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(timeout);
         this.restClient = RestClient.builder()
@@ -57,6 +70,7 @@ public class HttpAiGateway implements AiGateway {
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
+        this.localStreamingHttpClient = localHttpClient;
         JdkClientHttpRequestFactory localFactory = new JdkClientHttpRequestFactory(localHttpClient);
         localFactory.setReadTimeout(LOCAL_AI_READ_TIMEOUT);
         this.localRestClient = RestClient.builder()
@@ -71,6 +85,250 @@ public class HttpAiGateway implements AiGateway {
                 ? invokeGemini(endpoint, request)
                 : invokeOpenAiCompatible(endpoint, request);
         return parseCandidateJson(rawModelJson);
+    }
+
+    @Override
+    public AiSqlCandidate streamSqlCandidate(
+            AiGenerationRequest request,
+            BiConsumer<String, String> onFieldDelta,
+            BooleanSupplier cancelled
+    ) {
+        ResolvedEndpoint endpoint = resolveEndpoint(request);
+        BiConsumer<String, String> safeDelta = onFieldDelta != null ? onFieldDelta : (f, d) -> {};
+        BooleanSupplier isCancelled = cancelled != null ? cancelled : () -> false;
+
+        String rawModelJson = "GEMINI".equals(endpoint.providerType())
+                ? streamGemini(endpoint, request, safeDelta, isCancelled)
+                : streamOpenAiCompatible(endpoint, request, safeDelta, isCancelled);
+        return parseCandidateJson(rawModelJson);
+    }
+
+    private String streamOpenAiCompatible(
+            ResolvedEndpoint endpoint,
+            AiGenerationRequest request,
+            BiConsumer<String, String> onFieldDelta,
+            BooleanSupplier cancelled
+    ) {
+        boolean isLocal = "LOCAL_OPENAI".equals(endpoint.providerType());
+        HttpClient client = isLocal ? localStreamingHttpClient : streamingHttpClient;
+        Duration requestTimeout = isLocal ? LOCAL_AI_READ_TIMEOUT : Duration.ofMillis(appProperties.ai().timeoutMs());
+
+        Map<String, Object> body = Map.of(
+                "model", endpoint.model(),
+                "temperature", 0.0,
+                "stream", true,
+                "messages", List.of(
+                        Map.of("role", "system", "content", request.systemPrompt()),
+                        Map.of("role", "user", "content", request.userPrompt())
+                )
+        );
+        try {
+            String jsonBody = objectMapper.writeValueAsString(body);
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint.baseUrl() + "/chat/completions"))
+                    .timeout(requestTimeout)
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "text/event-stream")
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+            if (StringUtils.hasText(endpoint.apiKey())) {
+                reqBuilder.header("Authorization", "Bearer " + endpoint.apiKey());
+            }
+
+            HttpResponse<InputStream> response = client.send(
+                    reqBuilder.build(),
+                    HttpResponse.BodyHandlers.ofInputStream()
+            );
+
+            int status = response.statusCode();
+            if (status < 200 || status >= 300) {
+                try (InputStream err = response.body()) {
+                    err.readAllBytes();
+                }
+                throw mapStatusFailure(status);
+            }
+
+            StringBuilder fullContent = new StringBuilder();
+            JsonStreamFieldExtractor extractor = new JsonStreamFieldExtractor(onFieldDelta);
+
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (cancelled.getAsBoolean()) {
+                        throw new CancellationException("AI generation cancelled by user.");
+                    }
+                    String trimmed = line.trim();
+                    if (!trimmed.startsWith("data:")) {
+                        continue;
+                    }
+                    String payload = trimmed.substring(5).trim();
+                    if (payload.isEmpty() || "[DONE]".equals(payload)) {
+                        if ("[DONE]".equals(payload)) {
+                            break;
+                        }
+                        continue;
+                    }
+                    JsonNode chunk = objectMapper.readTree(payload);
+                    JsonNode deltaNode = chunk.path("choices").path(0).path("delta").path("content");
+                    if (!deltaNode.isMissingNode() && !deltaNode.isNull()) {
+                        String piece = deltaNode.asText("");
+                        if (!piece.isEmpty()) {
+                            fullContent.append(piece);
+                            extractor.accept(piece);
+                        }
+                    } else {
+                        // Some OpenAI-compatible proxies send full message content in non-delta chunks.
+                        JsonNode msgNode = chunk.path("choices").path(0).path("message").path("content");
+                        if (!msgNode.isMissingNode() && !msgNode.isNull()) {
+                            String piece = msgNode.asText("");
+                            if (!piece.isEmpty()) {
+                                fullContent.append(piece);
+                                extractor.accept(piece);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (cancelled.getAsBoolean()) {
+                throw new CancellationException("AI generation cancelled by user.");
+            }
+            if (!StringUtils.hasText(fullContent.toString())) {
+                throw new AiProviderException(
+                        "INVALID_AI_OUTPUT",
+                        HttpStatus.BAD_GATEWAY,
+                        "AI provider returned an empty streamed completion."
+                );
+            }
+            return fullContent.toString();
+        } catch (CancellationException | AiProviderException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("AI generation interrupted.");
+        } catch (HttpTimeoutException ex) {
+            throw new AiProviderException(
+                    "AI_PROVIDER_TIMEOUT",
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    isLocal
+                            ? "Local model timed out while loading or generating. Please wait a moment and retry."
+                            : "AI provider stream timed out. Please retry."
+            );
+        } catch (Exception ex) {
+            Throwable cause = ex.getCause();
+            log.warn("AI provider stream failed [provider={}, type={}, cause={}]",
+                    endpoint.providerType(),
+                    ex.getClass().getSimpleName(),
+                    cause != null ? cause.getClass().getSimpleName() : "none");
+            throw new AiProviderException(
+                    "AI_PROVIDER_UNAVAILABLE",
+                    HttpStatus.BAD_GATEWAY,
+                    isLocal
+                            ? "Could not reach local AI server. Confirm Ollama or LM Studio is running on your PC."
+                            : "Failed to stream from AI provider endpoint."
+            );
+        }
+    }
+
+    private String streamGemini(
+            ResolvedEndpoint endpoint,
+            AiGenerationRequest request,
+            BiConsumer<String, String> onFieldDelta,
+            BooleanSupplier cancelled
+    ) {
+        Duration requestTimeout = Duration.ofMillis(appProperties.ai().timeoutMs());
+        Map<String, Object> body = Map.of(
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", request.systemPrompt()))),
+                "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", request.userPrompt())))),
+                "generationConfig", Map.of(
+                        "temperature", 0.0,
+                        "responseMimeType", "application/json"
+                )
+        );
+        try {
+            String jsonBody = objectMapper.writeValueAsString(body);
+            HttpRequest httpRequest = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint.baseUrl() + "/models/" + endpoint.model() + ":streamGenerateContent?alt=sse"))
+                    .timeout(requestTimeout)
+                    .header("x-goog-api-key", endpoint.apiKey())
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "text/event-stream")
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                    .build();
+
+            HttpResponse<InputStream> response = streamingHttpClient.send(
+                    httpRequest,
+                    HttpResponse.BodyHandlers.ofInputStream()
+            );
+
+            int status = response.statusCode();
+            if (status < 200 || status >= 300) {
+                try (InputStream err = response.body()) {
+                    err.readAllBytes();
+                }
+                throw mapStatusFailure(status);
+            }
+
+            StringBuilder fullContent = new StringBuilder();
+            JsonStreamFieldExtractor extractor = new JsonStreamFieldExtractor(onFieldDelta);
+
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (cancelled.getAsBoolean()) {
+                        throw new CancellationException("AI generation cancelled by user.");
+                    }
+                    String trimmed = line.trim();
+                    if (!trimmed.startsWith("data:")) {
+                        continue;
+                    }
+                    String payload = trimmed.substring(5).trim();
+                    if (payload.isEmpty() || "[DONE]".equals(payload)) {
+                        continue;
+                    }
+                    JsonNode chunk = objectMapper.readTree(payload);
+                    JsonNode textNode = chunk.path("candidates").path(0).path("content").path("parts").path(0).path("text");
+                    if (!textNode.isMissingNode() && !textNode.isNull()) {
+                        String piece = textNode.asText("");
+                        if (!piece.isEmpty()) {
+                            fullContent.append(piece);
+                            extractor.accept(piece);
+                        }
+                    }
+                }
+            }
+
+            if (cancelled.getAsBoolean()) {
+                throw new CancellationException("AI generation cancelled by user.");
+            }
+            if (!StringUtils.hasText(fullContent.toString())) {
+                throw new AiProviderException(
+                        "INVALID_AI_OUTPUT",
+                        HttpStatus.BAD_GATEWAY,
+                        "Gemini provider returned an empty streamed candidate."
+                );
+            }
+            return fullContent.toString();
+        } catch (CancellationException | AiProviderException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("AI generation interrupted.");
+        } catch (HttpTimeoutException ex) {
+            throw new AiProviderException(
+                    "AI_PROVIDER_TIMEOUT",
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    "Gemini provider stream timed out. Please retry."
+            );
+        } catch (Exception ex) {
+            log.warn("Gemini stream failed [type={}]", ex.getClass().getSimpleName());
+            throw new AiProviderException(
+                    "AI_PROVIDER_UNAVAILABLE",
+                    HttpStatus.BAD_GATEWAY,
+                    "Failed to stream from Gemini provider endpoint."
+            );
+        }
     }
 
     private ResolvedEndpoint resolveEndpoint(AiGenerationRequest request) {
@@ -277,7 +535,10 @@ public class HttpAiGateway implements AiGateway {
     }
 
     private AiProviderException mapHttpFailure(RestClientResponseException ex) {
-        int code = ex.getStatusCode().value();
+        return mapStatusFailure(ex.getStatusCode().value());
+    }
+
+    private AiProviderException mapStatusFailure(int code) {
         if (code == 401 || code == 403) {
             return new AiProviderException(
                     "AI_PROVIDER_AUTH_FAILED",

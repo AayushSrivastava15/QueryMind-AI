@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Link, useParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -30,16 +38,25 @@ import {
   PlugZap,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Square,
   Table2,
   Trash2,
   X,
 } from "lucide-react";
-import { CommandPalette, isMacPlatform } from "../components/app/CommandPalette";
+import { AiActivityTimeline } from "../components/ai/AiActivityTimeline";
+import { StreamingMarkdown } from "../components/ai/StreamingMarkdown";
+import { AiActivityTimeline } from "../components/ai/AiActivityTimeline";
+import { StreamingMarkdown } from "../components/ai/StreamingMarkdown";
+import {
+  CommandPalette,
+  isMacPlatform,
+} from "../components/app/CommandPalette";
 import { UserProfileMenu } from "../components/app/UserProfileMenu";
 import { QueryMindLogo } from "../components/brand/QueryMindLogo";
 import { ByokVaultDialog } from "../components/studio/ByokVaultDialog";
@@ -48,10 +65,19 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent } from "../components/ui/dialog";
 import { Select } from "../components/ui/select";
 import { Skeleton } from "../components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "../components/ui/tabs";
 import { SqlEditor } from "../components/visualizations/SqlEditor";
 import { useAuth } from "../features/auth/AuthContext";
 import { ApiClientError } from "../services/apiClient";
+import {
+  streamGenerateIncognitoSqlTurn,
+  streamGenerateSqlTurn,
+} from "../services/streamingApi";
 import {
   createApprovalChallenge,
   createConnection,
@@ -63,8 +89,6 @@ import {
   executeApprovedSql,
   fetchBufferedResultPage,
   fetchSchema,
-  generateIncognitoSqlTurn,
-  generateSqlTurn,
   getQuerySession,
   getWorkspace,
   listByokKeys,
@@ -78,6 +102,7 @@ import {
   validateSql,
 } from "../services/studioApi";
 import type {
+  ActivityEvent,
   ByokCredentialDto,
   ConnectionDto,
   ConnectionProbeResult,
@@ -110,7 +135,9 @@ export function WorkspaceStudioPage() {
 
   const [workspace, setWorkspace] = useState<WorkspaceDto | null>(null);
   const [connections, setConnections] = useState<ConnectionDto[]>([]);
-  const [activeConnectionId, setActiveConnectionId] = useState<string | null>(null);
+  const [activeConnectionId, setActiveConnectionId] = useState<string | null>(
+    null,
+  );
   const [bootLoading, setBootLoading] = useState(true);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
@@ -141,19 +168,53 @@ export function WorkspaceStudioPage() {
   const [schema, setSchema] = useState<SchemaGraph | null>(null);
   const [schemaLoading, setSchemaLoading] = useState(false);
   const [schemaError, setSchemaError] = useState<string | null>(null);
-  const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>({});
+  const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>(
+    {},
+  );
 
-  // Sessions & turns state (Phase 5)
+  // Sessions & turns state (Phase 5 + Live SSE Streaming)
   const [sessions, setSessions] = useState<QuerySessionDto[]>([]);
-  const [activeSession, setActiveSession] = useState<QuerySessionDto | null>(null);
+  const [activeSession, setActiveSession] = useState<QuerySessionDto | null>(
+    null,
+  );
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [promptInput, setPromptInput] = useState("");
   const [generatingTurn, setGeneratingTurn] = useState(false);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const [streamingDraft, setStreamingDraft] = useState<{
+    prompt: string;
+    sql: string;
+    explanation: string;
+    clarification: string;
+    events: ActivityEvent[];
+    status: "streaming" | "cancelled" | "failed";
+    error: string | null;
+  } | null>(null);
+  const [turnTimelines, setTurnTimelines] = useState<Record<string, ActivityEvent[]>>({});
+  const [executionTimelines, setExecutionTimelines] = useState<Record<string, ActivityEvent[]>>({});
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const [streamingDraft, setStreamingDraft] = useState<{
+    prompt: string;
+    sql: string;
+    explanation: string;
+    clarification: string;
+    events: ActivityEvent[];
+    status: "streaming" | "cancelled" | "failed";
+    error: string | null;
+  } | null>(null);
+  const [turnTimelines, setTurnTimelines] = useState<
+    Record<string, ActivityEvent[]>
+  >({});
+  const [executionTimelines, setExecutionTimelines] = useState<
+    Record<string, ActivityEvent[]>
+  >({});
   const [openChatMenuId, setOpenChatMenuId] = useState<string | null>(null);
-  const [renamingSession, setRenamingSession] = useState<QuerySessionDto | null>(null);
+  const [renamingSession, setRenamingSession] =
+    useState<QuerySessionDto | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
-  const [deletingSession, setDeletingSession] = useState<QuerySessionDto | null>(null);
+  const [deletingSession, setDeletingSession] =
+    useState<QuerySessionDto | null>(null);
   const [deleteSessionBusy, setDeleteSessionBusy] = useState(false);
   const [incognitoMode, setIncognitoMode] = useState(false);
   const [incognitoTurns, setIncognitoTurns] = useState<GeneratedQueryDto[]>([]);
@@ -162,17 +223,31 @@ export function WorkspaceStudioPage() {
   const [editingTurnId, setEditingTurnId] = useState<string | null>(null);
   const [editedSqlDraft, setEditedSqlDraft] = useState("");
   const [revalidating, setRevalidating] = useState(false);
-  const [governanceOverrides, setGovernanceOverrides] = useState<Record<string, SqlGovernanceResult>>({});
+  const [governanceOverrides, setGovernanceOverrides] = useState<
+    Record<string, SqlGovernanceResult>
+  >({});
   const [sqlOverrides, setSqlOverrides] = useState<Record<string, string>>({});
 
   // Phase 7 & 8: Approval, controlled execution & buffered results state
   const [executingTurnId, setExecutingTurnId] = useState<string | null>(null);
-  const [executions, setExecutions] = useState<Record<string, ExecutionResponse>>({});
-  const [resultPages, setResultPages] = useState<Record<string, PagedResultResponse>>({});
-  const [resultFilters, setResultFilters] = useState<Record<string, string>>({});
-  const [resultSorts, setResultSorts] = useState<Record<string, { col: string; dir: "asc" | "desc" }>>({});
-  const [resultLoading, setResultLoading] = useState<Record<string, boolean>>({});
-  const [collapsedResults, setCollapsedResults] = useState<Record<string, boolean>>({});
+  const [executions, setExecutions] = useState<
+    Record<string, ExecutionResponse>
+  >({});
+  const [resultPages, setResultPages] = useState<
+    Record<string, PagedResultResponse>
+  >({});
+  const [resultFilters, setResultFilters] = useState<Record<string, string>>(
+    {},
+  );
+  const [resultSorts, setResultSorts] = useState<
+    Record<string, { col: string; dir: "asc" | "desc" }>
+  >({});
+  const [resultLoading, setResultLoading] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [collapsedResults, setCollapsedResults] = useState<
+    Record<string, boolean>
+  >({});
   const [confirmWriteTurn, setConfirmWriteTurn] = useState<{
     turn: GeneratedQueryDto;
     sql: string;
@@ -181,7 +256,9 @@ export function WorkspaceStudioPage() {
 
   // Saved encrypted BYOK vault state (Phase 9)
   const [byokOpen, setByokOpen] = useState(false);
-  const [aiUnconfiguredMessage, setAiUnconfiguredMessage] = useState<string | null>(null);
+  const [aiUnconfiguredMessage, setAiUnconfiguredMessage] = useState<
+    string | null
+  >(null);
   const [byokKeys, setByokKeys] = useState<ByokCredentialDto[]>([]);
   const activeByokKey = useMemo(
     () => byokKeys.find((k) => k.status === "ACTIVE" && k.active) ?? null,
@@ -197,7 +274,8 @@ export function WorkspaceStudioPage() {
   const [connHost, setConnHost] = useState("");
   const [connPort, setConnPort] = useState("5432");
   const [connDbOrService, setConnDbOrService] = useState("");
-  const [connOracleMode, setConnOracleMode] = useState<OracleServiceMode>("SERVICE_NAME");
+  const [connOracleMode, setConnOracleMode] =
+    useState<OracleServiceMode>("SERVICE_NAME");
   const [connSslMode, setConnSslMode] = useState<SslMode>("REQUIRE");
   const [connSchema, setConnSchema] = useState("");
   const [connUsername, setConnUsername] = useState("");
@@ -205,10 +283,12 @@ export function WorkspaceStudioPage() {
   const [connFormError, setConnFormError] = useState<string | null>(null);
   const [connSaving, setConnSaving] = useState(false);
   const [connTesting, setConnTesting] = useState(false);
-  const [probeMessage, setProbeMessage] = useState<ConnectionProbeResult | null>(null);
+  const [probeMessage, setProbeMessage] =
+    useState<ConnectionProbeResult | null>(null);
   const [connectionVerified, setConnectionVerified] = useState(false);
 
-  const activeConnection = connections.find((c) => c.id === activeConnectionId) ?? null;
+  const activeConnection =
+    connections.find((c) => c.id === activeConnectionId) ?? null;
 
   // Persist sidebar toggle preference
   const toggleDesktopSidebar = useCallback((next: boolean) => {
@@ -257,7 +337,9 @@ export function WorkspaceStudioPage() {
       suggestions.push(`Count total records in ${tables[0].tableName}`);
     }
     if (tables[2]) {
-      suggestions.push(`List distinct values or recent entries from ${tables[2].tableName}`);
+      suggestions.push(
+        `List distinct values or recent entries from ${tables[2].tableName}`,
+      );
     }
     return suggestions;
   }, [schema]);
@@ -300,7 +382,9 @@ export function WorkspaceStudioPage() {
 
   const executionCount = Object.keys(executions).length;
 
-  const displayedTurns = incognitoMode ? incognitoTurns : (activeSession?.queries ?? []);
+  const displayedTurns = incognitoMode
+    ? incognitoTurns
+    : (activeSession?.queries ?? []);
 
   // Smooth auto-scroll on new turns, generation, execution skeleton, and arriving results
   useEffect(() => {
@@ -341,7 +425,9 @@ export function WorkspaceStudioPage() {
         // Restore last selected connection if still valid in this workspace
         let initialConnId: string | null = conns[0]?.id ?? null;
         try {
-          const savedConnId = window.localStorage.getItem(`qm-last-conn-${workspaceId}`);
+          const savedConnId = window.localStorage.getItem(
+            `qm-last-conn-${workspaceId}`,
+          );
           if (savedConnId && conns.some((c) => c.id === savedConnId)) {
             initialConnId = savedConnId;
           }
@@ -351,7 +437,11 @@ export function WorkspaceStudioPage() {
         setActiveConnectionId(initialConnId);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setBannerError(err instanceof Error ? err.message : "Failed to load workspace studio.");
+        setBannerError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load workspace studio.",
+        );
       } finally {
         setBootLoading(false);
       }
@@ -364,7 +454,10 @@ export function WorkspaceStudioPage() {
     (connectionId: string) => {
       setActiveConnectionId(connectionId);
       try {
-        window.localStorage.setItem(`qm-last-conn-${workspaceId}`, connectionId);
+        window.localStorage.setItem(
+          `qm-last-conn-${workspaceId}`,
+          connectionId,
+        );
       } catch {
         // ignore storage failures
       }
@@ -383,7 +476,12 @@ export function WorkspaceStudioPage() {
 
       try {
         const token = await getIdToken();
-        const loadedSessions = await listQuerySessions(token, workspaceId, connectionId, signal);
+        const loadedSessions = await listQuerySessions(
+          token,
+          workspaceId,
+          connectionId,
+          signal,
+        );
         setSessions(loadedSessions);
         if (loadedSessions.length > 0) {
           const detail = await getQuerySession(
@@ -397,7 +495,11 @@ export function WorkspaceStudioPage() {
         }
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
-          setBannerError(err instanceof Error ? err.message : "Failed to load query sessions.");
+          setBannerError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load query sessions.",
+          );
         }
       } finally {
         setSessionsLoading(false);
@@ -405,12 +507,19 @@ export function WorkspaceStudioPage() {
 
       try {
         const token = await getIdToken();
-        const graph = await fetchSchema(token, workspaceId, connectionId, signal);
+        const graph = await fetchSchema(
+          token,
+          workspaceId,
+          connectionId,
+          signal,
+        );
         setSchema(graph);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           setSchemaError(
-            err instanceof Error ? err.message : "Unable to introspect target database schema.",
+            err instanceof Error
+              ? err.message
+              : "Unable to introspect target database schema.",
           );
         }
       } finally {
@@ -471,8 +580,16 @@ export function WorkspaceStudioPage() {
 
   function buildConnectionPayload(): CreateConnectionPayload | null {
     const portNum = Number(connPort);
-    if (!connLabel.trim() || !connHost.trim() || !connDbOrService.trim() || !connUsername.trim() || !connPassword) {
-      setConnFormError("Label, host, database/service, username, and password are all required.");
+    if (
+      !connLabel.trim() ||
+      !connHost.trim() ||
+      !connDbOrService.trim() ||
+      !connUsername.trim() ||
+      !connPassword
+    ) {
+      setConnFormError(
+        "Label, host, database/service, username, and password are all required.",
+      );
       return null;
     }
     if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
@@ -508,7 +625,9 @@ export function WorkspaceStudioPage() {
       setConnectionVerified(Boolean(result.reachable));
     } catch (err) {
       setConnectionVerified(false);
-      setConnFormError(err instanceof Error ? err.message : "Connectivity test failed.");
+      setConnFormError(
+        err instanceof Error ? err.message : "Connectivity test failed.",
+      );
     } finally {
       setConnTesting(false);
     }
@@ -519,14 +638,23 @@ export function WorkspaceStudioPage() {
     setConnFormError(null);
 
     if (!editingConn && !connectionVerified) {
-      setConnFormError("Please run 'Test Connection' and verify connectivity before saving.");
+      setConnFormError(
+        "Please run 'Test Connection' and verify connectivity before saving.",
+      );
       return;
     }
 
     if (editingConn) {
       const portNum = Number(connPort);
-      if (!connLabel.trim() || !connHost.trim() || !connDbOrService.trim() || !connUsername.trim()) {
-        setConnFormError("Label, host, database/service, and username are required.");
+      if (
+        !connLabel.trim() ||
+        !connHost.trim() ||
+        !connDbOrService.trim() ||
+        !connUsername.trim()
+      ) {
+        setConnFormError(
+          "Label, host, database/service, and username are required.",
+        );
         return;
       }
       if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
@@ -536,25 +664,35 @@ export function WorkspaceStudioPage() {
       setConnSaving(true);
       try {
         const token = await getIdToken();
-        const updated = await updateConnection(token, workspaceId, editingConn.id, {
-          label: connLabel.trim(),
-          host: connHost.trim(),
-          port: portNum,
-          databaseOrService: connDbOrService.trim(),
-          oracleServiceMode: editingConn.engine === "ORACLE" ? connOracleMode : null,
-          sslMode: connSslMode,
-          defaultSchema: connSchema.trim() || null,
-          username: connUsername.trim(),
-          password: connPassword.trim() || undefined,
-        });
-        setConnections((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        const updated = await updateConnection(
+          token,
+          workspaceId,
+          editingConn.id,
+          {
+            label: connLabel.trim(),
+            host: connHost.trim(),
+            port: portNum,
+            databaseOrService: connDbOrService.trim(),
+            oracleServiceMode:
+              editingConn.engine === "ORACLE" ? connOracleMode : null,
+            sslMode: connSslMode,
+            defaultSchema: connSchema.trim() || null,
+            username: connUsername.trim(),
+            password: connPassword.trim() || undefined,
+          },
+        );
+        setConnections((prev) =>
+          prev.map((c) => (c.id === updated.id ? updated : c)),
+        );
         setConnDialogOpen(false);
         setEditingConn(null);
         if (activeConnectionId === updated.id) {
           void loadConnectionContext(updated.id);
         }
       } catch (err) {
-        setConnFormError(err instanceof Error ? err.message : "Failed to update connection.");
+        setConnFormError(
+          err instanceof Error ? err.message : "Failed to update connection.",
+        );
       } finally {
         setConnSaving(false);
       }
@@ -572,7 +710,9 @@ export function WorkspaceStudioPage() {
       selectConnection(created.id);
       setConnDialogOpen(false);
     } catch (err) {
-      setConnFormError(err instanceof Error ? err.message : "Failed to save connection.");
+      setConnFormError(
+        err instanceof Error ? err.message : "Failed to save connection.",
+      );
     } finally {
       setConnSaving(false);
     }
@@ -585,7 +725,9 @@ export function WorkspaceStudioPage() {
       const res = await testSavedConnection(token, workspaceId, connectionId);
       setProbeMessage(res);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Connection test failed.");
+      setBannerError(
+        err instanceof Error ? err.message : "Connection test failed.",
+      );
     }
   }
 
@@ -600,7 +742,9 @@ export function WorkspaceStudioPage() {
         setActiveConnectionId(remaining[0]?.id ?? null);
       }
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to delete connection.");
+      setBannerError(
+        err instanceof Error ? err.message : "Failed to delete connection.",
+      );
     }
   }
 
@@ -610,10 +754,16 @@ export function WorkspaceStudioPage() {
     setSchemaError(null);
     try {
       const token = await getIdToken();
-      const refreshed = await refreshSchema(token, workspaceId, activeConnectionId);
+      const refreshed = await refreshSchema(
+        token,
+        workspaceId,
+        activeConnectionId,
+      );
       setSchema(refreshed);
     } catch (err) {
-      setSchemaError(err instanceof Error ? err.message : "Schema refresh failed.");
+      setSchemaError(
+        err instanceof Error ? err.message : "Schema refresh failed.",
+      );
     } finally {
       setSchemaLoading(false);
     }
@@ -627,10 +777,17 @@ export function WorkspaceStudioPage() {
     setMobileSidebarOpen(false);
     try {
       const token = await getIdToken();
-      const detail = await getQuerySession(token, workspaceId, activeConnectionId, sessionId);
+      const detail = await getQuerySession(
+        token,
+        workspaceId,
+        activeConnectionId,
+        sessionId,
+      );
       setActiveSession(detail);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Unable to load session history.");
+      setBannerError(
+        err instanceof Error ? err.message : "Unable to load session history.",
+      );
     } finally {
       setSessionsLoading(false);
     }
@@ -697,14 +854,20 @@ export function WorkspaceStudioPage() {
         trimmed,
       );
       setSessions((prev) =>
-        prev.map((s) => (s.id === updated.id ? { ...s, title: updated.title } : s)),
+        prev.map((s) =>
+          s.id === updated.id ? { ...s, title: updated.title } : s,
+        ),
       );
       setActiveSession((prev) =>
-        prev && prev.id === updated.id ? { ...prev, title: updated.title } : prev,
+        prev && prev.id === updated.id
+          ? { ...prev, title: updated.title }
+          : prev,
       );
       setRenamingSession(null);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to rename chat.");
+      setBannerError(
+        err instanceof Error ? err.message : "Failed to rename chat.",
+      );
     } finally {
       setRenameSaving(false);
     }
@@ -717,41 +880,195 @@ export function WorkspaceStudioPage() {
     try {
       const token = await getIdToken();
       const deletedTitle = deletingSession.title;
-      await deleteQuerySession(token, workspaceId, activeConnectionId, deletingSession.id);
+      await deleteQuerySession(
+        token,
+        workspaceId,
+        activeConnectionId,
+        deletingSession.id,
+      );
       setSessions((prev) => prev.filter((s) => s.id !== deletingSession.id));
-      setActiveSession((prev) => (prev && prev.id === deletingSession.id ? null : prev));
+      setActiveSession((prev) =>
+        prev && prev.id === deletingSession.id ? null : prev,
+      );
       setDeletingSession(null);
       setBannerSuccess(`Chat "${deletedTitle}" has been deleted.`);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to delete chat.");
+      setBannerError(
+        err instanceof Error ? err.message : "Failed to delete chat.",
+      );
     } finally {
       setDeleteSessionBusy(false);
     }
   }
 
+  function mergeActivityEvent(events: ActivityEvent[], incoming: ActivityEvent): ActivityEvent[] {
+    const idx = events.findIndex((e) => e.id === incoming.id);
+    if (idx === -1) return [...events, incoming];
+    const next = events.slice();
+    next[idx] = incoming;
+    return next;
+  }
+
+  function cancelActiveGeneration() {
+    streamAbortRef.current?.abort();
+  }
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
+
+  function mergeActivityEvent(
+    events: ActivityEvent[],
+    incoming: ActivityEvent,
+  ): ActivityEvent[] {
+    const idx = events.findIndex((e) => e.id === incoming.id);
+    if (idx === -1) return [...events, incoming];
+    const next = events.slice();
+    next[idx] = incoming;
+    return next;
+  }
+
+  function cancelActiveGeneration() {
+    streamAbortRef.current?.abort();
+  }
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
+
   async function submitPrompt(promptText: string) {
-    if (!activeConnectionId || !promptText.trim() || generatingTurn) return;
+    const cleanPrompt = promptText.trim();
+    if (!activeConnectionId || !cleanPrompt || generatingTurn) return;
     setBannerError(null);
     setGeneratingTurn(true);
+
+    const abortController = new AbortController();
+    streamAbortRef.current = abortController;
+
+    let collectedEvents: ActivityEvent[] = [];
+    let finalResult: GeneratedQueryDto | null = null;
+    let streamError: ApiClientError | null = null;
+
+    setStreamingDraft({
+      prompt: cleanPrompt,
+      sql: "",
+      explanation: "",
+      clarification: "",
+      events: [],
+      status: "streaming",
+      error: null,
+    });
+
+    const handlers = {
+      onActivity: (event: ActivityEvent) => {
+        collectedEvents = mergeActivityEvent(collectedEvents, event);
+        setStreamingDraft((prev) =>
+          prev ? { ...prev, events: mergeActivityEvent(prev.events, event) } : prev,
+        );
+      },
+      onToken: (token: { field: string; delta: string }) => {
+        setStreamingDraft((prev) => {
+          if (!prev) return prev;
+          if (token.field === "sql") {
+            return { ...prev, sql: prev.sql + token.delta };
+          }
+          if (token.field === "explanation") {
+            return { ...prev, explanation: prev.explanation + token.delta };
+          }
+          if (token.field === "clarification") {
+            return { ...prev, clarification: prev.clarification + token.delta };
+          }
+          return prev;
+        });
+      },
+      onResult: (generated: GeneratedQueryDto) => {
+        finalResult = generated;
+      },
+      onError: (err: ApiClientError) => {
+        streamError = err;
+      },
+    };
+
+    const abortController = new AbortController();
+    streamAbortRef.current = abortController;
+
+    let collectedEvents: ActivityEvent[] = [];
+    let finalResult: GeneratedQueryDto | null = null;
+    let streamError: ApiClientError | null = null;
+
+    setStreamingDraft({
+      prompt: cleanPrompt,
+      sql: "",
+      explanation: "",
+      clarification: "",
+      events: [],
+      status: "streaming",
+      error: null,
+    });
+
+    const handlers = {
+      onActivity: (event: ActivityEvent) => {
+        collectedEvents = mergeActivityEvent(collectedEvents, event);
+        setStreamingDraft((prev) =>
+          prev
+            ? { ...prev, events: mergeActivityEvent(prev.events, event) }
+            : prev,
+        );
+      },
+      onToken: (token: { field: string; delta: string }) => {
+        setStreamingDraft((prev) => {
+          if (!prev) return prev;
+          if (token.field === "sql") {
+            return { ...prev, sql: prev.sql + token.delta };
+          }
+          if (token.field === "explanation") {
+            return { ...prev, explanation: prev.explanation + token.delta };
+          }
+          if (token.field === "clarification") {
+            return { ...prev, clarification: prev.clarification + token.delta };
+          }
+          return prev;
+        });
+      },
+      onResult: (generated: GeneratedQueryDto) => {
+        finalResult = generated;
+      },
+      onError: (err: ApiClientError) => {
+        streamError = err;
+      },
+    };
 
     try {
       const token = await getIdToken();
 
       if (incognitoMode) {
-        const ephemeral = await generateIncognitoSqlTurn(
+        await streamGenerateIncognitoSqlTurn(
           token,
           workspaceId,
           activeConnectionId,
-          { prompt: promptText.trim() },
+          { prompt: cleanPrompt },
+          abortController.signal,
+          handlers,
         );
-        setIncognitoTurns((prev) => [...prev, ephemeral]);
-        setPromptInput("");
+        if (finalResult) {
+          const saved = finalResult as GeneratedQueryDto;
+          if (collectedEvents.length > 0) {
+            setTurnTimelines((prev) => ({ ...prev, [saved.id]: collectedEvents }));
+          }
+          setIncognitoTurns((prev) => [...prev, saved]);
+          setStreamingDraft(null);
+          setPromptInput("");
+        }
         return;
       }
 
       let targetSession = activeSession;
       if (!targetSession) {
-        const rawTitle = promptText.trim().replace(/\s+/g, " ");
+        const rawTitle = cleanPrompt.replace(/\s+/g, " ");
         const autoTitle = rawTitle.length > 60 ? `${rawTitle.slice(0, 60).trim()}…` : rawTitle;
         targetSession = await createQuerySession(
           token,
@@ -762,36 +1079,94 @@ export function WorkspaceStudioPage() {
         setSessions((prev) => [targetSession!, ...prev]);
       }
 
-      const generated = await generateSqlTurn(
+      await streamGenerateSqlTurn(
         token,
         workspaceId,
         activeConnectionId,
         targetSession.id,
-        {
-          prompt: promptText.trim(),
-        },
+        { prompt: cleanPrompt },
+        abortController.signal,
+        handlers,
       );
 
-      setActiveSession((prev) => {
-        const base = prev ?? targetSession!;
-        return {
-          ...base,
-          queries: [...base.queries, generated],
-        };
-      });
-      setPromptInput("");
+      if (finalResult) {
+        const saved = finalResult as GeneratedQueryDto;
+        if (collectedEvents.length > 0) {
+          setTurnTimelines((prev) => ({ ...prev, [saved.id]: collectedEvents }));
+        }
+        setActiveSession((prev) => {
+          const base = prev ?? targetSession!;
+          return {
+            ...base,
+            queries: [...base.queries, saved],
+          };
+        });
+        setStreamingDraft(null);
+        setPromptInput("");
+      } else if (!abortController.signal.aborted) {
+        setStreamingDraft((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "failed",
+                error: "Stream ended unexpectedly before receiving a completed response.",
+              }
+            : null,
+        );
+      }
     } catch (err) {
+      if (abortController.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+        const nowIso = new Date().toISOString();
+        setStreamingDraft((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "cancelled",
+                error: "Generation cancelled.",
+                events: prev.events.map((e) =>
+                  e.status === "RUNNING"
+                    ? { ...e, status: "CANCELLED", message: "Cancelled by user", timestamp: nowIso }
+                    : e,
+                ),
+              }
+            : null,
+        );
+        return;
+      }
+
+      const resolvedErr = streamError ?? err;
+      const errMessage =
+        resolvedErr instanceof Error ? resolvedErr.message : "SQL generation failed.";
+
       if (
-        err instanceof ApiClientError &&
-        (err.code === "AI_PROVIDER_UNCONFIGURED" ||
-          err.code === "BYOK_CREDENTIALS_REQUIRED" ||
-          err.code === "AI_MODEL_REQUIRED")
+        resolvedErr instanceof ApiClientError &&
+        (resolvedErr.code === "AI_PROVIDER_UNCONFIGURED" ||
+          resolvedErr.code === "BYOK_CREDENTIALS_REQUIRED" ||
+          resolvedErr.code === "AI_MODEL_REQUIRED")
       ) {
-        setAiUnconfiguredMessage(err.message);
+        setAiUnconfiguredMessage(resolvedErr.message);
+        setStreamingDraft(null);
       } else {
-        setBannerError(err instanceof Error ? err.message : "SQL generation failed.");
+        const nowIso = new Date().toISOString();
+        setStreamingDraft((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "failed",
+                error: errMessage,
+                events: prev.events.map((e) =>
+                  e.status === "RUNNING"
+                    ? { ...e, status: "FAILED", message: errMessage, timestamp: nowIso }
+                    : e,
+                ),
+              }
+            : null,
+        );
       }
     } finally {
+      if (streamAbortRef.current === abortController) {
+        streamAbortRef.current = null;
+      }
       setGeneratingTurn(false);
     }
   }
@@ -814,7 +1189,12 @@ export function WorkspaceStudioPage() {
     setBannerError(null);
     try {
       const token = await getIdToken();
-      const verdict = await validateSql(token, workspaceId, activeConnectionId, editedSqlDraft);
+      const verdict = await validateSql(
+        token,
+        workspaceId,
+        activeConnectionId,
+        editedSqlDraft,
+      );
       setGovernanceOverrides((prev) => ({ ...prev, [turn.id]: verdict }));
       setSqlOverrides((prev) => ({
         ...prev,
@@ -832,7 +1212,9 @@ export function WorkspaceStudioPage() {
       });
       setEditingTurnId(null);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "SQL AST validation failed.");
+      setBannerError(
+        err instanceof Error ? err.message : "SQL AST validation failed.",
+      );
     } finally {
       setRevalidating(false);
     }
@@ -843,10 +1225,84 @@ export function WorkspaceStudioPage() {
     setExecutingTurnId(turn.id);
     setConfirmWriteTurn(null);
     setBannerError(null);
+
+    const setExecStep = (event: ActivityEvent) => {
+      setExecutionTimelines((prev) => ({
+        ...prev,
+        [turn.id]: mergeActivityEvent(prev[turn.id] ?? [], event),
+      }));
+    };
+
+    const approvalStart = performance.now();
+    setExecutionTimelines((prev) => ({ ...prev, [turn.id]: [] }));
+    setExecStep({
+      id: "awaiting_approval",
+      stage: "AWAITING_APPROVAL",
+      label: "Awaiting user approval",
+      message: "Binding approval challenge to exact SQL and connection",
+      status: "RUNNING",
+      timestamp: new Date().toISOString(),
+      durationMs: null,
+    });
+
     try {
       const token = await getIdToken();
-      const challenge = await createApprovalChallenge(token, workspaceId, activeConnectionId, sqlToRun, turn.id);
-      const approved = await decideApproval(token, workspaceId, activeConnectionId, challenge.id, "APPROVE");
+      const challenge = await createApprovalChallenge(
+        token,
+        workspaceId,
+        activeConnectionId,
+        sqlToRun,
+        turn.id,
+      );
+      const approved = await decideApproval(
+        token,
+        workspaceId,
+        activeConnectionId,
+        challenge.id,
+        "APPROVE",
+      );
+      setExecStep({
+        id: "awaiting_approval",
+        stage: "AWAITING_APPROVAL",
+        label: "Awaiting user approval",
+        message: "Approval verified and bound",
+        status: "COMPLETED",
+        timestamp: new Date().toISOString(),
+        durationMs: Math.round(performance.now() - approvalStart),
+      });
+
+      const execStart = performance.now();
+      setExecStep({
+        id: "executing_query",
+        stage: "EXECUTING_QUERY",
+        label: "Executing query",
+        message: "Running governed statement against target database",
+        status: "RUNNING",
+        timestamp: new Date().toISOString(),
+        durationMs: null,
+      });
+
+      setExecStep({
+        id: "awaiting_approval",
+        stage: "AWAITING_APPROVAL",
+        label: "Awaiting user approval",
+        message: "Approval verified and bound",
+        status: "COMPLETED",
+        timestamp: new Date().toISOString(),
+        durationMs: Math.round(performance.now() - approvalStart),
+      });
+
+      const execStart = performance.now();
+      setExecStep({
+        id: "executing_query",
+        stage: "EXECUTING_QUERY",
+        label: "Executing query",
+        message: "Running governed statement against target database",
+        status: "RUNNING",
+        timestamp: new Date().toISOString(),
+        durationMs: null,
+      });
+
       const idempotencyKey =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
@@ -858,13 +1314,73 @@ export function WorkspaceStudioPage() {
         approved.id,
         idempotencyKey,
       );
+      setExecStep({
+        id: "executing_query",
+        stage: "EXECUTING_QUERY",
+        label: "Executing query",
+        message: outcome.outcome === "SUCCEEDED" ? "Database execution succeeded" : `Execution outcome: ${outcome.outcome}`,
+        status: outcome.outcome === "SUCCEEDED" ? "COMPLETED" : "FAILED",
+        timestamp: new Date().toISOString(),
+        durationMs: Math.round(performance.now() - execStart),
+      });
+
+      setExecStep({
+        id: "processing_results",
+        stage: "PROCESSING_RESULTS",
+        label: "Processing database results",
+        message: outcome.initialPage
+          ? `Buffered ${outcome.initialPage.totalBufferedRows} row(s)`
+          : `${outcome.rowCount ?? 0} row(s) affected`,
+        status: "COMPLETED",
+        timestamp: new Date().toISOString(),
+        durationMs: 0,
+      });
+
+      setExecStep({
+        id: "executing_query",
+        stage: "EXECUTING_QUERY",
+        label: "Executing query",
+        message:
+          outcome.outcome === "SUCCEEDED"
+            ? "Database execution succeeded"
+            : `Execution outcome: ${outcome.outcome}`,
+        status: outcome.outcome === "SUCCEEDED" ? "COMPLETED" : "FAILED",
+        timestamp: new Date().toISOString(),
+        durationMs: Math.round(performance.now() - execStart),
+      });
+
+      setExecStep({
+        id: "processing_results",
+        stage: "PROCESSING_RESULTS",
+        label: "Processing database results",
+        message: outcome.initialPage
+          ? `Buffered ${outcome.initialPage.totalBufferedRows} row(s)`
+          : `${outcome.rowCount ?? 0} row(s) affected`,
+        status: "COMPLETED",
+        timestamp: new Date().toISOString(),
+        durationMs: 0,
+      });
+
       setExecutions((prev) => ({ ...prev, [turn.id]: outcome }));
       if (outcome.initialPage) {
-        setResultPages((prev) => ({ ...prev, [turn.id]: outcome.initialPage! }));
+        setResultPages((prev) => ({
+          ...prev,
+          [turn.id]: outcome.initialPage!,
+        }));
       }
       setCollapsedResults((prev) => ({ ...prev, [turn.id]: false }));
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Query execution failed.");
+      const msg = err instanceof Error ? err.message : "Query execution failed.";
+      setExecStep({
+        id: "executing_query",
+        stage: "EXECUTING_QUERY",
+        label: "Executing query",
+        message: msg,
+        status: "FAILED",
+        timestamp: new Date().toISOString(),
+        durationMs: null,
+      });
+      setBannerError(msg);
     } finally {
       setExecutingTurnId(null);
     }
@@ -873,32 +1389,53 @@ export function WorkspaceStudioPage() {
   async function handleFetchResultPage(
     turnId: string,
     executionId: string,
-    opts: { page: number; pageSize?: number; sortBy?: string; sortDir?: "asc" | "desc"; filter?: string },
+    opts: {
+      page: number;
+      pageSize?: number;
+      sortBy?: string;
+      sortDir?: "asc" | "desc";
+      filter?: string;
+    },
   ) {
     setResultLoading((prev) => ({ ...prev, [turnId]: true }));
     setBannerError(null);
     try {
       const token = await getIdToken();
-      const page = await fetchBufferedResultPage(token, workspaceId, executionId, {
-        page: opts.page,
-        pageSize: opts.pageSize ?? 25,
-        sortBy: opts.sortBy,
-        sortDir: opts.sortDir,
-        filter: opts.filter,
-      });
+      const page = await fetchBufferedResultPage(
+        token,
+        workspaceId,
+        executionId,
+        {
+          page: opts.page,
+          pageSize: opts.pageSize ?? 25,
+          sortBy: opts.sortBy,
+          sortDir: opts.sortDir,
+          filter: opts.filter,
+        },
+      );
       setResultPages((prev) => ({ ...prev, [turnId]: page }));
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Unable to load result page.");
+      setBannerError(
+        err instanceof Error ? err.message : "Unable to load result page.",
+      );
     } finally {
       setResultLoading((prev) => ({ ...prev, [turnId]: false }));
     }
   }
 
-  async function handleExportResults(executionId: string, format: "csv" | "json") {
+  async function handleExportResults(
+    executionId: string,
+    format: "csv" | "json",
+  ) {
     setBannerError(null);
     try {
       const token = await getIdToken();
-      const blob = await downloadExportedResults(token, workspaceId, executionId, format);
+      const blob = await downloadExportedResults(
+        token,
+        workspaceId,
+        executionId,
+        format,
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -924,13 +1461,20 @@ export function WorkspaceStudioPage() {
               const next = !desktopSidebarWide;
               setDesktopSidebarWide(next);
               try {
-                window.localStorage.setItem(SIDEBAR_WIDE_STORAGE_KEY, String(next));
+                window.localStorage.setItem(
+                  SIDEBAR_WIDE_STORAGE_KEY,
+                  String(next),
+                );
               } catch {
                 // ignore storage failures
               }
             }}
             aria-label={desktopSidebarWide ? "Narrow sidebar" : "Widen sidebar"}
-            title={desktopSidebarWide ? "Switch to standard width" : "Widen sidebar for long table names"}
+            title={
+              desktopSidebarWide
+                ? "Switch to standard width"
+                : "Widen sidebar for long table names"
+            }
             className="hidden rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] lg:block cursor-pointer"
           >
             <ArrowLeftRight className="h-4 w-4" />
@@ -1007,7 +1551,10 @@ export function WorkspaceStudioPage() {
                       <span className="truncate text-xs font-semibold text-[var(--qm-text)]">
                         {conn.label}
                       </span>
-                      <Badge variant={selected ? "accent" : "default"} className="font-mono text-xs px-1.5 py-0">
+                      <Badge
+                        variant={selected ? "accent" : "default"}
+                        className="font-mono text-xs px-1.5 py-0"
+                      >
                         {conn.engine}
                       </Badge>
                     </div>
@@ -1081,7 +1628,11 @@ export function WorkspaceStudioPage() {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="sessions" keepMounted className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+          <TabsContent
+            value="sessions"
+            keepMounted
+            className="min-h-0 flex-1 overflow-y-auto pr-0.5"
+          >
             <motion.div
               animate={
                 sidebarTab === "sessions"
@@ -1090,104 +1641,111 @@ export function WorkspaceStudioPage() {
               }
               transition={{ duration: 0.16, ease: "easeOut" }}
             >
-            {!activeConnection ? (
-              <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
-                Select a connection to view chat history.
-              </p>
-            ) : sessionsLoading ? (
-              <div role="status" aria-busy="true" className="space-y-2 py-1">
-                <span className="sr-only">Loading query sessions...</span>
-                <Skeleton className="h-8 w-full rounded-md" />
-                <Skeleton className="h-8 w-full rounded-md" />
-                <Skeleton className="h-8 w-5/6 rounded-md" />
-              </div>
-            ) : sessions.length === 0 ? (
-              <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
-                No chats yet for {activeConnection.label}. Ask a question to start a session.
-              </p>
-            ) : (
-              <div className="space-y-1">
-                {sessions.map((s) => {
-                  const isActive = activeSession?.id === s.id;
-                  const menuOpen = openChatMenuId === s.id;
-                  return (
-                    <div
-                      key={s.id}
-                      className={`group relative flex items-center rounded-md transition-colors ${
-                        isActive
-                          ? "bg-[var(--qm-accent-soft)] text-[var(--qm-text)]"
-                          : "text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => void handleSelectSession(s.id)}
-                        className={`flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left text-xs cursor-pointer ${
-                          isActive ? "font-medium" : ""
+              {!activeConnection ? (
+                <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
+                  Select a connection to view chat history.
+                </p>
+              ) : sessionsLoading ? (
+                <div role="status" aria-busy="true" className="space-y-2 py-1">
+                  <span className="sr-only">Loading query sessions...</span>
+                  <Skeleton className="h-8 w-full rounded-md" />
+                  <Skeleton className="h-8 w-full rounded-md" />
+                  <Skeleton className="h-8 w-5/6 rounded-md" />
+                </div>
+              ) : sessions.length === 0 ? (
+                <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
+                  No chats yet for {activeConnection.label}. Ask a question to
+                  start a session.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  {sessions.map((s) => {
+                    const isActive = activeSession?.id === s.id;
+                    const menuOpen = openChatMenuId === s.id;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`group relative flex items-center rounded-md transition-colors ${
+                          isActive
+                            ? "bg-[var(--qm-accent-soft)] text-[var(--qm-text)]"
+                            : "text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
                         }`}
                       >
-                        <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                        <span className="truncate">{s.title}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-label={`Options for ${s.title}`}
-                        aria-haspopup="menu"
-                        aria-expanded={menuOpen}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenChatMenuId(menuOpen ? null : s.id);
-                        }}
-                        className={`mr-1 shrink-0 rounded p-1 text-[var(--qm-text-secondary)] transition-opacity hover:bg-[var(--qm-bg-secondary)] hover:text-[var(--qm-text)] cursor-pointer ${
-                          menuOpen || isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"
-                        }`}
-                      >
-                        <MoreHorizontal className="h-3.5 w-3.5" />
-                      </button>
-
-                      {menuOpen ? (
-                        <div
-                          role="menu"
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute right-1 top-full z-40 mt-1 w-36 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]"
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectSession(s.id)}
+                          className={`flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left text-xs cursor-pointer ${
+                            isActive ? "font-medium" : ""
+                          }`}
                         >
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenChatMenuId(null);
-                              setRenamingSession(s);
-                              setRenameDraft(s.title);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[var(--qm-text)] transition-colors hover:bg-[var(--qm-accent-soft)] cursor-pointer"
+                          <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                          <span className="truncate">{s.title}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label={`Options for ${s.title}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenChatMenuId(menuOpen ? null : s.id);
+                          }}
+                          className={`mr-1 shrink-0 rounded p-1 text-[var(--qm-text-secondary)] transition-opacity hover:bg-[var(--qm-bg-secondary)] hover:text-[var(--qm-text)] cursor-pointer ${
+                            menuOpen || isActive
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+                          }`}
+                        >
+                          <MoreHorizontal className="h-3.5 w-3.5" />
+                        </button>
+
+                        {menuOpen ? (
+                          <div
+                            role="menu"
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute right-1 top-full z-40 mt-1 w-36 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]"
                           >
-                            <Pencil className="h-3 w-3 text-[var(--qm-text-secondary)]" />
-                            Rename
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenChatMenuId(null);
-                              setDeletingSession(s);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[var(--qm-error)] transition-colors hover:bg-[var(--qm-error-soft)] cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Delete
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenChatMenuId(null);
+                                setRenamingSession(s);
+                                setRenameDraft(s.title);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[var(--qm-text)] transition-colors hover:bg-[var(--qm-accent-soft)] cursor-pointer"
+                            >
+                              <Pencil className="h-3 w-3 text-[var(--qm-text-secondary)]" />
+                              Rename
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenChatMenuId(null);
+                                setDeletingSession(s);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[var(--qm-error)] transition-colors hover:bg-[var(--qm-error-soft)] cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </motion.div>
           </TabsContent>
 
-          <TabsContent value="schema" keepMounted className="flex min-h-0 flex-1 flex-col gap-2">
+          <TabsContent
+            value="schema"
+            keepMounted
+            className="flex min-h-0 flex-1 flex-col gap-2"
+          >
             <motion.div
               className="flex min-h-0 flex-1 flex-col gap-2"
               animate={
@@ -1197,160 +1755,183 @@ export function WorkspaceStudioPage() {
               }
               transition={{ duration: 0.16, ease: "easeOut" }}
             >
-            {activeConnection ? (
-              <div className="flex shrink-0 items-center gap-1.5">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--qm-text-muted)]" />
-                  <input
-                    type="search"
-                    aria-label="Filter schema tables"
-                    value={schemaSearch}
-                    onChange={(e) => setSchemaSearch(e.target.value)}
-                    placeholder="Filter tables..."
-                    className="qm-input py-1.5 pl-8 pr-2 text-xs"
-                  />
-                </div>
-                {filteredTables.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const allExpanded = filteredTables.every(
-                        (tbl) => expandedTables[`${tbl.schemaName || ""}.${tbl.tableName}`],
-                      );
-                      if (allExpanded) {
-                        setExpandedTables({});
-                      } else {
-                        const next: Record<string, boolean> = {};
-                        for (const tbl of filteredTables) {
-                          next[`${tbl.schemaName || ""}.${tbl.tableName}`] = true;
+              {activeConnection ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--qm-text-muted)]" />
+                    <input
+                      type="search"
+                      aria-label="Filter schema tables"
+                      value={schemaSearch}
+                      onChange={(e) => setSchemaSearch(e.target.value)}
+                      placeholder="Filter tables..."
+                      className="qm-input py-1.5 pl-8 pr-2 text-xs"
+                    />
+                  </div>
+                  {filteredTables.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allExpanded = filteredTables.every(
+                          (tbl) =>
+                            expandedTables[
+                              `${tbl.schemaName || ""}.${tbl.tableName}`
+                            ],
+                        );
+                        if (allExpanded) {
+                          setExpandedTables({});
+                        } else {
+                          const next: Record<string, boolean> = {};
+                          for (const tbl of filteredTables) {
+                            next[`${tbl.schemaName || ""}.${tbl.tableName}`] =
+                              true;
+                          }
+                          setExpandedTables(next);
                         }
-                        setExpandedTables(next);
-                      }
-                    }}
-                    aria-label="Toggle expand all tables"
-                    title="Expand or collapse all tables"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
-                  >
-                    {filteredTables.every(
-                      (tbl) => expandedTables[`${tbl.schemaName || ""}.${tbl.tableName}`],
-                    ) ? (
-                      <ChevronsDownUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronsUpDown className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => void handleRefreshSchema()}
-                  disabled={schemaLoading}
-                  aria-label="Refresh schema"
-                  title="Refresh schema"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${schemaLoading ? "animate-spin" : ""}`} />
-                </button>
-              </div>
-            ) : null}
-
-            <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-              {!activeConnection ? (
-                <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
-                  Select a connection to inspect tables, columns, and foreign keys.
-                </p>
-              ) : schemaLoading ? (
-                <div role="status" aria-busy="true" className="space-y-2 py-1">
-                  <span className="sr-only">Introspecting database schema...</span>
-                  <Skeleton className="h-8 w-full rounded-md" />
-                  <Skeleton className="h-8 w-full rounded-md" />
-                  <Skeleton className="h-8 w-full rounded-md" />
-                  <Skeleton className="h-8 w-5/6 rounded-md" />
-                </div>
-              ) : schemaError ? (
-                <div className="rounded-lg border border-[var(--qm-warning)]/35 bg-[var(--qm-warning-soft)] p-3 text-xs text-[var(--qm-warning)]">
-                  <p>{schemaError}</p>
+                      }}
+                      aria-label="Toggle expand all tables"
+                      title="Expand or collapse all tables"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
+                    >
+                      {filteredTables.every(
+                        (tbl) =>
+                          expandedTables[
+                            `${tbl.schemaName || ""}.${tbl.tableName}`
+                          ],
+                      ) ? (
+                        <ChevronsDownUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronsUpDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => void handleRefreshSchema()}
-                    className="mt-2 font-medium underline cursor-pointer"
+                    disabled={schemaLoading}
+                    aria-label="Refresh schema"
+                    title="Refresh schema"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)] transition-colors hover:text-[var(--qm-text)] cursor-pointer"
                   >
-                    Retry introspection
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${schemaLoading ? "animate-spin" : ""}`}
+                    />
                   </button>
                 </div>
-              ) : !schema || filteredTables.length === 0 ? (
-                <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
-                  {schemaSearch.trim()
-                    ? "No matching tables or columns."
-                    : "No user tables discovered in this schema."}
-                </p>
-              ) : (
-                <div className="space-y-1">
-                  {filteredTables.map((tbl) => {
-                    const key = `${tbl.schemaName || ""}.${tbl.tableName}`;
-                    const open = Boolean(expandedTables[key]);
-                    return (
-                      <div key={key} className="rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface)]">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedTables((prev) => ({ ...prev, [key]: !open }))
-                          }
-                          className="flex w-full items-center justify-between px-2.5 py-2 text-left text-[13px] font-medium text-[var(--qm-text)] hover:bg-[var(--qm-surface-elevated)] cursor-pointer"
-                        >
-                          <span className="inline-flex min-w-0 items-center gap-1.5">
-                            {open ? (
-                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--qm-text-muted)]" />
-                            ) : (
-                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--qm-text-muted)]" />
-                            )}
-                            <Table2 className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
-                            <span className="truncate">{tbl.tableName}</span>
-                          </span>
-                          <span className="ml-2 shrink-0 rounded bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--qm-text-secondary)]">
-                            {tbl.columns.length}c
-                          </span>
-                        </button>
+              ) : null}
 
-                        {open ? (
-                          <div className="space-y-1 border-t border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2">
-                            {tbl.columns.map((col) => (
-                              <div
-                                key={col.name}
-                                className="flex items-center justify-between gap-2 font-mono text-xs"
-                              >
-                                <span className="truncate text-[var(--qm-text)]">
-                                  {col.name}
-                                  {col.primaryKey ? (
-                                    <span className="ml-1 text-xs font-semibold text-[var(--qm-success)]">
-                                      PK
-                                    </span>
-                                  ) : null}
-                                </span>
-                                <span className="shrink-0 text-xs text-[var(--qm-text-muted)]">
-                                  {col.dataType}
-                                </span>
-                              </div>
-                            ))}
-                            {tbl.foreignKeys.length > 0 ? (
-                              <div className="mt-1.5 border-t border-[var(--qm-border)] pt-1.5">
-                                {tbl.foreignKeys.map((fk) => (
-                                  <p
-                                    key={fk.constraintName}
-                                    className="truncate font-mono text-xs text-[var(--qm-text-secondary)]"
-                                  >
-                                    FK: {fk.sourceColumn} → {fk.targetTable}.{fk.targetColumn}
-                                  </p>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+              <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                {!activeConnection ? (
+                  <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
+                    Select a connection to inspect tables, columns, and foreign
+                    keys.
+                  </p>
+                ) : schemaLoading ? (
+                  <div
+                    role="status"
+                    aria-busy="true"
+                    className="space-y-2 py-1"
+                  >
+                    <span className="sr-only">
+                      Introspecting database schema...
+                    </span>
+                    <Skeleton className="h-8 w-full rounded-md" />
+                    <Skeleton className="h-8 w-full rounded-md" />
+                    <Skeleton className="h-8 w-full rounded-md" />
+                    <Skeleton className="h-8 w-5/6 rounded-md" />
+                  </div>
+                ) : schemaError ? (
+                  <div className="rounded-lg border border-[var(--qm-warning)]/35 bg-[var(--qm-warning-soft)] p-3 text-xs text-[var(--qm-warning)]">
+                    <p>{schemaError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void handleRefreshSchema()}
+                      className="mt-2 font-medium underline cursor-pointer"
+                    >
+                      Retry introspection
+                    </button>
+                  </div>
+                ) : !schema || filteredTables.length === 0 ? (
+                  <p className="px-1 py-4 text-xs text-[var(--qm-text-secondary)]">
+                    {schemaSearch.trim()
+                      ? "No matching tables or columns."
+                      : "No user tables discovered in this schema."}
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {filteredTables.map((tbl) => {
+                      const key = `${tbl.schemaName || ""}.${tbl.tableName}`;
+                      const open = Boolean(expandedTables[key]);
+                      return (
+                        <div
+                          key={key}
+                          className="rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface)]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedTables((prev) => ({
+                                ...prev,
+                                [key]: !open,
+                              }))
+                            }
+                            className="flex w-full items-center justify-between px-2.5 py-2 text-left text-[13px] font-medium text-[var(--qm-text)] hover:bg-[var(--qm-surface-elevated)] cursor-pointer"
+                          >
+                            <span className="inline-flex min-w-0 items-center gap-1.5">
+                              {open ? (
+                                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--qm-text-muted)]" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--qm-text-muted)]" />
+                              )}
+                              <Table2 className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
+                              <span className="truncate">{tbl.tableName}</span>
+                            </span>
+                            <span className="ml-2 shrink-0 rounded bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--qm-text-secondary)]">
+                              {tbl.columns.length}c
+                            </span>
+                          </button>
+
+                          {open ? (
+                            <div className="space-y-1 border-t border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2">
+                              {tbl.columns.map((col) => (
+                                <div
+                                  key={col.name}
+                                  className="flex items-center justify-between gap-2 font-mono text-xs"
+                                >
+                                  <span className="truncate text-[var(--qm-text)]">
+                                    {col.name}
+                                    {col.primaryKey ? (
+                                      <span className="ml-1 text-xs font-semibold text-[var(--qm-success)]">
+                                        PK
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span className="shrink-0 text-xs text-[var(--qm-text-muted)]">
+                                    {col.dataType}
+                                  </span>
+                                </div>
+                              ))}
+                              {tbl.foreignKeys.length > 0 ? (
+                                <div className="mt-1.5 border-t border-[var(--qm-border)] pt-1.5">
+                                  {tbl.foreignKeys.map((fk) => (
+                                    <p
+                                      key={fk.constraintName}
+                                      className="truncate font-mono text-xs text-[var(--qm-text-secondary)]"
+                                    >
+                                      FK: {fk.sourceColumn} → {fk.targetTable}.
+                                      {fk.targetColumn}
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </motion.div>
           </TabsContent>
         </Tabs>
@@ -1376,7 +1957,9 @@ export function WorkspaceStudioPage() {
             : "w-0 overflow-hidden border-r-0"
         }`}
       >
-        <div className={`h-full ${desktopSidebarWide ? "w-[400px]" : "w-[308px]"}`}>
+        <div
+          className={`h-full ${desktopSidebarWide ? "w-[400px]" : "w-[308px]"}`}
+        >
           {sidebarContent}
         </div>
       </aside>
@@ -1430,14 +2013,19 @@ export function WorkspaceStudioPage() {
               </button>
             ) : null}
 
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 items-center gap-1.5 text-sm"
+            >
               <Link
                 to="/workspaces"
                 className="hidden shrink-0 text-xs font-medium text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] sm:inline"
               >
                 Workspaces
               </Link>
-              <span className="hidden text-[var(--qm-text-muted)] sm:inline">/</span>
+              <span className="hidden text-[var(--qm-text-muted)] sm:inline">
+                /
+              </span>
               {workspace ? (
                 <h1 className="truncate text-sm font-semibold text-[var(--qm-text)]">
                   {activeSession?.title || workspace.name}
@@ -1446,7 +2034,10 @@ export function WorkspaceStudioPage() {
                 <Skeleton className="h-4 w-32" />
               )}
               {activeConnection ? (
-                <Badge variant="accent" className="ml-1 hidden shrink-0 font-mono text-xs sm:inline-flex">
+                <Badge
+                  variant="accent"
+                  className="ml-1 hidden shrink-0 font-mono text-xs sm:inline-flex"
+                >
                   {activeConnection.label} · {activeConnection.engine}
                 </Badge>
               ) : null}
@@ -1463,7 +2054,6 @@ export function WorkspaceStudioPage() {
               <Search className="h-3.5 w-3.5" />
               <kbd className="font-mono text-xs">{modKey}+K</kbd>
             </button>
-
 
             <Button
               variant={incognitoMode ? "outline" : "secondary"}
@@ -1482,14 +2072,22 @@ export function WorkspaceStudioPage() {
               </span>
             </Button>
 
-            <Button variant="secondary" size="sm" onClick={() => setByokOpen(true)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setByokOpen(true)}
+            >
               <KeyRound className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
               <span className="hidden sm:inline">
                 {activeByokKey ? activeByokKey.label : "API Keys"}
               </span>
             </Button>
 
-            <Button variant="primary" size="sm" onClick={openNewConnectionModal}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={openNewConnectionModal}
+            >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Add Connection</span>
             </Button>
@@ -1500,7 +2098,8 @@ export function WorkspaceStudioPage() {
           <div className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl items-center justify-between gap-3 rounded-lg border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] px-4 py-2 text-xs text-[var(--qm-warning)]">
             <span className="inline-flex items-center gap-2 font-medium">
               <EyeOff className="h-4 w-4 shrink-0" />
-              Incognito mode active — prompts &amp; SQL are never saved, and query execution is disabled.
+              Incognito mode active — prompts &amp; SQL are never saved, and
+              query execution is disabled.
             </span>
             <button
               type="button"
@@ -1615,8 +2214,9 @@ export function WorkspaceStudioPage() {
                   Connect a database to begin
                 </h2>
                 <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--qm-text-secondary)]">
-                  Add an Oracle or PostgreSQL connection to introspect schema metadata, generate
-                  validated SQL, and inspect results with explicit approval controls.
+                  Add an Oracle or PostgreSQL connection to introspect schema
+                  metadata, generate validated SQL, and inspect results with
+                  explicit approval controls.
                 </p>
                 <Button
                   variant="primary"
@@ -1628,7 +2228,7 @@ export function WorkspaceStudioPage() {
                   Add Database Connection
                 </Button>
               </div>
-            ) : displayedTurns.length === 0 && !generatingTurn ? (
+            ) : displayedTurns.length === 0 && !generatingTurn && !streamingDraft ? (
               <motion.div
                 key={incognitoMode ? "incognito-empty" : "draft-empty"}
                 initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
@@ -1644,19 +2244,29 @@ export function WorkspaceStudioPage() {
                   )}
                 </div>
                 <h2 className="text-xl font-semibold tracking-tight text-[var(--qm-text)]">
-                  {incognitoMode ? "Incognito SQL Assistant" : "Ask QueryMind anything"}
+                  {incognitoMode
+                    ? "Incognito SQL Assistant"
+                    : "Ask QueryMind anything"}
                 </h2>
                 <p className="mx-auto mt-1.5 max-w-lg text-sm text-[var(--qm-text-secondary)]">
                   {incognitoMode ? (
                     <>
-                      Draft SQL against <span className="font-medium text-[var(--qm-text)]">{activeConnection.label}</span>{" "}
-                      without saving history. Running queries to fetch data is disabled in Incognito mode.
+                      Draft SQL against{" "}
+                      <span className="font-medium text-[var(--qm-text)]">
+                        {activeConnection.label}
+                      </span>{" "}
+                      without saving history. Running queries to fetch data is
+                      disabled in Incognito mode.
                     </>
                   ) : (
                     <>
-                      Querying <span className="font-medium text-[var(--qm-text)]">{activeConnection.label}</span>{" "}
-                      ({activeConnection.engine}). Every generated statement is validated by AST
-                      governance and requires your explicit approval before execution.
+                      Querying{" "}
+                      <span className="font-medium text-[var(--qm-text)]">
+                        {activeConnection.label}
+                      </span>{" "}
+                      ({activeConnection.engine}). Every generated statement is
+                      validated by AST governance and requires your explicit
+                      approval before execution.
                     </>
                   )}
                 </p>
@@ -1679,40 +2289,56 @@ export function WorkspaceStudioPage() {
             ) : (
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={incognitoMode ? "incognito-thread" : (activeSession?.id ?? "draft-thread")}
+                  key={
+                    incognitoMode
+                      ? "incognito-thread"
+                      : (activeSession?.id ?? "draft-thread")
+                  }
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                  exit={
+                    prefersReducedMotion ? undefined : { opacity: 0, y: -6 }
+                  }
                   transition={{ duration: 0.18, ease: "easeOut" }}
                   className="space-y-7 pb-6"
                 >
-                {displayedTurns.map((turn) => {
-                  const gov = governanceOverrides[turn.id] ?? turn.governance;
-                  const displaySql = sqlOverrides[turn.id] ?? turn.candidateSql ?? "";
-                  const isEditing = editingTurnId === turn.id;
-                  const exec = executions[turn.id];
-                  const page = resultPages[turn.id];
-                  const filterVal = resultFilters[turn.id] ?? "";
-                  const sortState = resultSorts[turn.id];
-                  const isPageLoading = Boolean(resultLoading[turn.id]);
-                  const isResultsCollapsed = Boolean(collapsedResults[turn.id]);
+                  {displayedTurns.map((turn) => {
+                    const gov = governanceOverrides[turn.id] ?? turn.governance;
+                    const displaySql =
+                      sqlOverrides[turn.id] ?? turn.candidateSql ?? "";
+                    const isEditing = editingTurnId === turn.id;
+                    const exec = executions[turn.id];
+                    const page = resultPages[turn.id];
+                    const filterVal = resultFilters[turn.id] ?? "";
+                    const sortState = resultSorts[turn.id];
+                    const isPageLoading = Boolean(resultLoading[turn.id]);
+                    const isResultsCollapsed = Boolean(
+                      collapsedResults[turn.id],
+                    );
 
-                  return (
-                    <div key={turn.id} className="space-y-3.5">
-                      {/* User message */}
-                      <div className="flex justify-end">
-                        <div className="max-w-[85%] rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-2.5 text-sm leading-relaxed text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]">
-                          {turn.promptText}
+                    return (
+                      <div key={turn.id} className="space-y-3.5">
+                        {/* User message */}
+                        <div className="flex justify-end">
+                          <div className="max-w-[85%] rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-2.5 text-sm leading-relaxed text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]">
+                            {turn.promptText}
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Assistant turn */}
-                      <div className="flex items-start gap-3">
-                        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]">
-                          <Sparkles className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
-                        </div>
+                        {/* Assistant turn */}
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]">
+                            <Sparkles className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+                          </div>
 
                         <div className="min-w-0 flex-1 space-y-3">
+                          {turnTimelines[turn.id]?.length ? (
+                            <AiActivityTimeline
+                              events={turnTimelines[turn.id]}
+                              defaultExpanded={false}
+                            />
+                          ) : null}
+
                           {turn.needsClarification ? (
                             <div className="rounded-xl border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] p-4 text-sm text-[var(--qm-text)]">
                               <div className="mb-1 flex items-center gap-2 font-semibold text-[var(--qm-warning)]">
@@ -1744,154 +2370,243 @@ export function WorkspaceStudioPage() {
                           ) : (
                             <>
                               {turn.explanation ? (
-                                <p className="text-sm leading-relaxed text-[var(--qm-text)]">
-                                  {turn.explanation}
-                                </p>
+                                <StreamingMarkdown content={turn.explanation} />
                               ) : null}
 
-                              {isEditing ? (
-                                <div className="space-y-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-3.5">
-                                  <label
-                                    htmlFor={`edit-sql-${turn.id}`}
-                                    className="block text-xs font-medium text-[var(--qm-text-secondary)]"
-                                  >
-                                    Edit SQL Candidate (triggers fresh AST validation)
-                                  </label>
-                                  <textarea
-                                    id={`edit-sql-${turn.id}`}
-                                    rows={4}
-                                    value={editedSqlDraft}
-                                    onChange={(e) => setEditedSqlDraft(e.target.value)}
-                                    className="qm-input p-3 font-mono text-xs"
-                                  />
-                                  <div className="flex justify-end gap-2">
-                                    <Button
-                                      type="button"
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() => setEditingTurnId(null)}
-                                    >
-                                      Cancel
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="primary"
-                                      size="sm"
-                                      disabled={revalidating}
-                                      onClick={() => void handleRevalidateSql(turn)}
-                                    >
-                                      {revalidating ? "Validating..." : "Re-Validate AST Policy"}
-                                    </Button>
-                                  </div>
+                            {turn.needsClarification ? (
+                              <div className="rounded-xl border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] p-4 text-sm text-[var(--qm-text)]">
+                                <div className="mb-1 flex items-center gap-2 font-semibold text-[var(--qm-warning)]">
+                                  <HelpCircle className="h-4 w-4 shrink-0" />
+                                  Clarification Needed
                                 </div>
-                              ) : (
-                                <div className="space-y-1.5">
-                                  <SqlEditor
-                                    sql={displaySql}
-                                    dialectLabel={activeConnection.engine}
-                                  />
-                                  <div className="flex justify-end">
+                                <p className="mb-3 text-xs text-[var(--qm-text-secondary)]">
+                                  Click any question below to copy it into your
+                                  reply and customize your answer.
+                                </p>
+                                <div className="flex flex-col gap-2">
+                                  {turn.clarificationQuestions.map((q) => (
                                     <button
+                                      key={q}
                                       type="button"
                                       onClick={() => {
-                                        setEditingTurnId(turn.id);
-                                        setEditedSqlDraft(displaySql);
+                                        setPromptInput(q);
+                                        window.requestAnimationFrame(() => {
+                                          promptInputRef.current?.focus();
+                                        });
                                       }}
-                                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--qm-accent)] hover:underline cursor-pointer"
+                                      className="group flex items-start justify-between gap-3 rounded-lg border border-[var(--qm-warning)]/30 bg-[var(--qm-surface-elevated)] px-3.5 py-2.5 text-left text-sm leading-snug text-[var(--qm-text)] transition-colors hover:border-[var(--qm-warning)] hover:bg-[var(--qm-surface)] cursor-pointer"
                                     >
-                                      <Pencil className="h-3 w-3" />
-                                      Edit &amp; Re-Validate SQL
+                                      <span>{q}</span>
+                                      <CornerDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--qm-text-muted)] transition-colors group-hover:text-[var(--qm-warning)]" />
                                     </button>
-                                  </div>
+                                  ))}
                                 </div>
-                              )}
+                              </div>
+                            ) : (
+                              <>
+                                {turn.explanation ? (
+                                  <StreamingMarkdown
+                                    content={turn.explanation}
+                                  />
+                                ) : null}
 
-                              {gov ? (
-                                <div
-                                  className={`rounded-xl border px-4 py-3 text-sm ${
-                                    gov.decision === "ALLOW"
-                                      ? "border-[var(--qm-success)]/40 bg-[var(--qm-success-soft)] text-[var(--qm-text)]"
-                                      : gov.decision === "ALLOW_WITH_WARNING"
-                                        ? "border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] text-[var(--qm-text)]"
-                                        : "border-[var(--qm-error)]/40 bg-[var(--qm-error-soft)] text-[var(--qm-error)]"
-                                  }`}
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="min-w-0 space-y-1.5">
-                                      <div className="flex flex-wrap items-center gap-2 font-semibold">
-                                        {gov.valid ? (
-                                          <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--qm-success)]" />
-                                        ) : (
-                                          <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--qm-error)]" />
-                                        )}
-                                        <span>
-                                          Policy: {gov.decision} · {gov.operationType}
-                                        </span>
-                                        {gov.astHash ? (
-                                          <span
-                                            title={`Full AST hash: ${gov.astHash}`}
-                                            className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--qm-text-secondary)]"
-                                          >
-                                            AST {gov.astHash.slice(0, 10)}
+                                {isEditing ? (
+                                  <div className="space-y-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-3.5">
+                                    <label
+                                      htmlFor={`edit-sql-${turn.id}`}
+                                      className="block text-xs font-medium text-[var(--qm-text-secondary)]"
+                                    >
+                                      Edit SQL Candidate (triggers fresh AST
+                                      validation)
+                                    </label>
+                                    <textarea
+                                      id={`edit-sql-${turn.id}`}
+                                      rows={4}
+                                      value={editedSqlDraft}
+                                      onChange={(e) =>
+                                        setEditedSqlDraft(e.target.value)
+                                      }
+                                      className="qm-input p-3 font-mono text-xs"
+                                    />
+                                    <div className="flex justify-end gap-2">
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setEditingTurnId(null)}
+                                      >
+                                        Cancel
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={revalidating}
+                                        onClick={() =>
+                                          void handleRevalidateSql(turn)
+                                        }
+                                      >
+                                        {revalidating
+                                          ? "Validating..."
+                                          : "Re-Validate AST Policy"}
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    <SqlEditor
+                                      sql={displaySql}
+                                      dialectLabel={activeConnection.engine}
+                                    />
+                                    <div className="flex justify-end">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTurnId(turn.id);
+                                          setEditedSqlDraft(displaySql);
+                                        }}
+                                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--qm-accent)] hover:underline cursor-pointer"
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                        Edit &amp; Re-Validate SQL
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {gov ? (
+                                  <div
+                                    className={`rounded-xl border px-4 py-3 text-sm ${
+                                      gov.decision === "ALLOW"
+                                        ? "border-[var(--qm-success)]/40 bg-[var(--qm-success-soft)] text-[var(--qm-text)]"
+                                        : gov.decision === "ALLOW_WITH_WARNING"
+                                          ? "border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] text-[var(--qm-text)]"
+                                          : "border-[var(--qm-error)]/40 bg-[var(--qm-error-soft)] text-[var(--qm-error)]"
+                                    }`}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                      <div className="min-w-0 space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-2 font-semibold">
+                                          {gov.valid ? (
+                                            <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--qm-success)]" />
+                                          ) : (
+                                            <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--qm-error)]" />
+                                          )}
+                                          <span>
+                                            Policy: {gov.decision} ·{" "}
+                                            {gov.operationType}
                                           </span>
+                                          {gov.astHash ? (
+                                            <span
+                                              title={`Full AST hash: ${gov.astHash}`}
+                                              className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--qm-text-secondary)]"
+                                            >
+                                              AST {gov.astHash.slice(0, 10)}
+                                            </span>
+                                          ) : null}
+                                          {gov.operationType === "SELECT" &&
+                                          gov.appliedSelectRowCap > 0 ? (
+                                            <span className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--qm-text-secondary)]">
+                                              Cap: {gov.appliedSelectRowCap}{" "}
+                                              rows
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                        {gov.summary ? (
+                                          <p className="text-xs leading-relaxed text-[var(--qm-text-secondary)]">
+                                            {gov.summary}
+                                          </p>
                                         ) : null}
-                                        {gov.operationType === "SELECT" && gov.appliedSelectRowCap > 0 ? (
-                                          <span className="rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--qm-text-secondary)]">
-                                            Cap: {gov.appliedSelectRowCap} rows
-                                          </span>
+                                        {gov.warnings.length > 0 ? (
+                                          <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--qm-text-secondary)]">
+                                            {gov.warnings.map((w) => (
+                                              <li key={w}>{w}</li>
+                                            ))}
+                                          </ul>
                                         ) : null}
                                       </div>
-                                      {gov.summary ? (
-                                        <p className="text-xs leading-relaxed text-[var(--qm-text-secondary)]">
-                                          {gov.summary}
-                                        </p>
-                                      ) : null}
-                                      {gov.warnings.length > 0 ? (
-                                        <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--qm-text-secondary)]">
-                                          {gov.warnings.map((w) => (
-                                            <li key={w}>{w}</li>
-                                          ))}
-                                        </ul>
+
+                                      {gov.valid ? (
+                                        incognitoMode ? (
+                                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--qm-text-secondary)]">
+                                            <Lock className="h-3.5 w-3.5" />
+                                            Execution disabled in Incognito
+                                          </span>
+                                        ) : (
+                                          <Button
+                                            type="button"
+                                            variant="primary"
+                                            size="md"
+                                            disabled={
+                                              executingTurnId === turn.id ||
+                                              isEditing
+                                            }
+                                            onClick={() => {
+                                              if (
+                                                gov.operationType === "SELECT"
+                                              ) {
+                                                void runApprovedQuery(
+                                                  turn,
+                                                  displaySql,
+                                                );
+                                              } else {
+                                                setConfirmWriteTurn({
+                                                  turn,
+                                                  sql: displaySql,
+                                                  gov,
+                                                });
+                                              }
+                                            }}
+                                            className="shrink-0"
+                                          >
+                                            {executingTurnId === turn.id ? (
+                                              <>
+                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                                Executing...
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Play className="h-4 w-4" />
+                                                Approve &amp; Run
+                                              </>
+                                            )}
+                                          </Button>
+                                        )
                                       ) : null}
                                     </div>
-
-                                    {gov.valid ? (
-                                      incognitoMode ? (
-                                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--qm-text-secondary)]">
-                                          <Lock className="h-3.5 w-3.5" />
-                                          Execution disabled in Incognito
-                                        </span>
-                                      ) : (
-                                        <Button
-                                          type="button"
-                                          variant="primary"
-                                          size="md"
-                                          disabled={executingTurnId === turn.id || isEditing}
-                                          onClick={() => {
-                                            if (gov.operationType === "SELECT") {
-                                              void runApprovedQuery(turn, displaySql);
-                                            } else {
-                                              setConfirmWriteTurn({ turn, sql: displaySql, gov });
-                                            }
-                                          }}
-                                          className="shrink-0"
-                                        >
-                                          {executingTurnId === turn.id ? (
-                                            <>
-                                              <Loader2 className="h-4 w-4 animate-spin" />
-                                              Executing...
-                                            </>
-                                          ) : (
-                                            <>
-                                              <Play className="h-4 w-4" />
-                                              Approve &amp; Run
-                                            </>
-                                          )}
-                                        </Button>
-                                      )
-                                    ) : null}
                                   </div>
-                                </div>
+                                ) : null}
+
+                                {executionTimelines[turn.id]?.length ? (
+                                  <AiActivityTimeline
+                                    events={executionTimelines[turn.id]}
+                                    isActive={executingTurnId === turn.id}
+                                    defaultExpanded={
+                                      executingTurnId === turn.id ? true : false
+                                    }
+                                  />
+                                ) : null}
+
+                                {executingTurnId === turn.id ? (
+                                  <div
+                                    role="status"
+                                    aria-busy="true"
+                                    className="space-y-2 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-4"
+                                  >
+                                    <span className="sr-only">
+                                      Executing approved SQL...
+                                    </span>
+                                    <Skeleton className="h-4 w-44" />
+                                    <Skeleton className="h-8 w-full" />
+                                  </div>
+                                ) : null}
+
+                              {executionTimelines[turn.id]?.length ? (
+                                <AiActivityTimeline
+                                  events={executionTimelines[turn.id]}
+                                  isActive={executingTurnId === turn.id}
+                                  defaultExpanded={executingTurnId === turn.id ? true : false}
+                                />
                               ) : null}
 
                               {executingTurnId === turn.id ? (
@@ -1902,7 +2617,6 @@ export function WorkspaceStudioPage() {
                                 >
                                   <span className="sr-only">Executing approved SQL...</span>
                                   <Skeleton className="h-4 w-44" />
-                                  <Skeleton className="h-8 w-full" />
                                   <Skeleton className="h-8 w-full" />
                                 </div>
                               ) : null}
@@ -1931,224 +2645,374 @@ export function WorkspaceStudioPage() {
                                             ? "text-[var(--qm-success)]"
                                             : "text-[var(--qm-error)]"
                                         }
+                                        className="inline-flex items-center gap-1.5 font-semibold cursor-pointer"
                                       >
-                                        {exec.outcome}
-                                      </span>
-                                      <span className="font-normal text-[var(--qm-text-secondary)]">
-                                        · {exec.rowCount} row{exec.rowCount === 1 ? "" : "s"} · {exec.durationMs}ms
-                                        {exec.truncated ? " (capped)" : ""}
-                                      </span>
-                                    </button>
+                                        {isResultsCollapsed ? (
+                                          <ChevronRight className="h-3.5 w-3.5 text-[var(--qm-text-muted)]" />
+                                        ) : (
+                                          <ChevronDown className="h-3.5 w-3.5 text-[var(--qm-text-muted)]" />
+                                        )}
+                                        <span
+                                          className={
+                                            exec.outcome === "SUCCEEDED"
+                                              ? "text-[var(--qm-success)]"
+                                              : "text-[var(--qm-error)]"
+                                          }
+                                        >
+                                          {exec.outcome}
+                                        </span>
+                                        <span className="font-normal text-[var(--qm-text-secondary)]">
+                                          · {exec.rowCount} row
+                                          {exec.rowCount === 1 ? "" : "s"} ·{" "}
+                                          {exec.durationMs}ms
+                                          {exec.truncated ? " (capped)" : ""}
+                                        </span>
+                                      </button>
 
-                                    {exec.outcome === "SUCCEEDED" && page ? (
-                                      <div className="flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleExportResults(exec.executionId, "csv")}
-                                          className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-xs text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
-                                        >
-                                          <Download className="h-3 w-3" />
-                                          CSV
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleExportResults(exec.executionId, "json")}
-                                          className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-xs text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
-                                        >
-                                          <Download className="h-3 w-3" />
-                                          JSON
-                                        </button>
+                                      {exec.outcome === "SUCCEEDED" && page ? (
+                                        <div className="flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleExportResults(
+                                                exec.executionId,
+                                                "csv",
+                                              )
+                                            }
+                                            className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-xs text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
+                                          >
+                                            <Download className="h-3 w-3" />
+                                            CSV
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleExportResults(
+                                                exec.executionId,
+                                                "json",
+                                              )
+                                            }
+                                            className="inline-flex items-center gap-1 rounded border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-2 py-0.5 text-xs text-[var(--qm-text)] hover:border-[var(--qm-border-strong)] cursor-pointer"
+                                          >
+                                            <Download className="h-3 w-3" />
+                                            JSON
+                                          </button>
+                                        </div>
+                                      ) : null}
+                                    </div>
+
+                                    {!isResultsCollapsed ? (
+                                      <div className="space-y-3 p-3.5">
+                                        {exec.sanitizedError ? (
+                                          <p className="rounded-lg border border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] p-2.5 text-xs text-[var(--qm-error)]">
+                                            {exec.sanitizedError}
+                                          </p>
+                                        ) : null}
+
+                                        {page ? (
+                                          <>
+                                            <div className="flex gap-2">
+                                              <div className="relative flex-1">
+                                                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--qm-text-muted)]" />
+                                                <input
+                                                  type="text"
+                                                  placeholder="Filter buffered rows..."
+                                                  value={filterVal}
+                                                  onChange={(e) =>
+                                                    setResultFilters(
+                                                      (prev) => ({
+                                                        ...prev,
+                                                        [turn.id]:
+                                                          e.target.value,
+                                                      }),
+                                                    )
+                                                  }
+                                                  className="qm-input py-1 pl-8 pr-2.5 text-xs"
+                                                />
+                                              </div>
+                                              <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                disabled={isPageLoading}
+                                                onClick={() =>
+                                                  void handleFetchResultPage(
+                                                    turn.id,
+                                                    exec.executionId,
+                                                    {
+                                                      page: 0,
+                                                      filter: filterVal,
+                                                    },
+                                                  )
+                                                }
+                                              >
+                                                Filter
+                                              </Button>
+                                            </div>
+
+                                            <div className="max-h-72 overflow-auto rounded-md border border-[var(--qm-border)]">
+                                              <table className="w-full text-left text-xs">
+                                                <thead className="sticky top-0 bg-[var(--qm-bg-secondary)] text-[var(--qm-text-secondary)]">
+                                                  <tr>
+                                                    {page.columns.map((col) => (
+                                                      <th
+                                                        key={col.name}
+                                                        className="whitespace-nowrap border-b border-[var(--qm-border)] px-3 py-2 font-mono text-xs font-semibold"
+                                                      >
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            const nextDir =
+                                                              sortState?.col ===
+                                                                col.name &&
+                                                              sortState.dir ===
+                                                                "asc"
+                                                                ? "desc"
+                                                                : "asc";
+                                                            setResultSorts(
+                                                              (prev) => ({
+                                                                ...prev,
+                                                                [turn.id]: {
+                                                                  col: col.name,
+                                                                  dir: nextDir,
+                                                                },
+                                                              }),
+                                                            );
+                                                            void handleFetchResultPage(
+                                                              turn.id,
+                                                              exec.executionId,
+                                                              {
+                                                                page: 0,
+                                                                sortBy:
+                                                                  col.name,
+                                                                sortDir:
+                                                                  nextDir,
+                                                                filter:
+                                                                  filterVal,
+                                                              },
+                                                            );
+                                                          }}
+                                                          className="inline-flex items-center gap-1 hover:text-[var(--qm-text)] cursor-pointer"
+                                                        >
+                                                          {col.name}
+                                                          <ArrowUpDown className="h-3 w-3 opacity-60" />
+                                                        </button>
+                                                      </th>
+                                                    ))}
+                                                  </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-[var(--qm-border)] bg-[var(--qm-surface-elevated)] font-mono text-xs">
+                                                  {page.rows.length === 0 ? (
+                                                    <tr>
+                                                      <td
+                                                        colSpan={Math.max(
+                                                          1,
+                                                          page.columns.length,
+                                                        )}
+                                                        className="px-3 py-5 text-center text-[var(--qm-text-secondary)]"
+                                                      >
+                                                        No matching rows in
+                                                        buffered result.
+                                                      </td>
+                                                    </tr>
+                                                  ) : (
+                                                    page.rows.map(
+                                                      (row, rIdx) => (
+                                                        <tr
+                                                          key={rIdx}
+                                                          className="hover:bg-[var(--qm-accent-soft)]/50"
+                                                        >
+                                                          {row.map(
+                                                            (cell, cIdx) => (
+                                                              <td
+                                                                key={cIdx}
+                                                                className="whitespace-nowrap px-3 py-1.5 text-[var(--qm-text)]"
+                                                              >
+                                                                {cell ===
+                                                                null ? (
+                                                                  <span className="italic text-[var(--qm-text-muted)]">
+                                                                    NULL
+                                                                  </span>
+                                                                ) : (
+                                                                  String(cell)
+                                                                )}
+                                                              </td>
+                                                            ),
+                                                          )}
+                                                        </tr>
+                                                      ),
+                                                    )
+                                                  )}
+                                                </tbody>
+                                              </table>
+                                            </div>
+
+                                            <div className="flex items-center justify-between text-xs text-[var(--qm-text-secondary)]">
+                                              <span>
+                                                Page {page.page + 1} · Showing{" "}
+                                                {page.rows.length} of{" "}
+                                                {page.filteredRows} buffered
+                                                rows
+                                              </span>
+                                              <div className="flex gap-1.5">
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="sm"
+                                                  disabled={
+                                                    page.page === 0 ||
+                                                    isPageLoading
+                                                  }
+                                                  onClick={() =>
+                                                    void handleFetchResultPage(
+                                                      turn.id,
+                                                      exec.executionId,
+                                                      {
+                                                        page: page.page - 1,
+                                                        filter: filterVal,
+                                                        sortBy: sortState?.col,
+                                                        sortDir: sortState?.dir,
+                                                      },
+                                                    )
+                                                  }
+                                                >
+                                                  Prev
+                                                </Button>
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="sm"
+                                                  disabled={
+                                                    (page.page + 1) *
+                                                      page.pageSize >=
+                                                      page.filteredRows ||
+                                                    isPageLoading
+                                                  }
+                                                  onClick={() =>
+                                                    void handleFetchResultPage(
+                                                      turn.id,
+                                                      exec.executionId,
+                                                      {
+                                                        page: page.page + 1,
+                                                        filter: filterVal,
+                                                        sortBy: sortState?.col,
+                                                        sortDir: sortState?.dir,
+                                                      },
+                                                    )
+                                                  }
+                                                >
+                                                  Next
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          </>
+                                        ) : null}
                                       </div>
                                     ) : null}
                                   </div>
-
-                                  {!isResultsCollapsed ? (
-                                    <div className="space-y-3 p-3.5">
-                                      {exec.sanitizedError ? (
-                                        <p className="rounded-lg border border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] p-2.5 text-xs text-[var(--qm-error)]">
-                                          {exec.sanitizedError}
-                                        </p>
-                                      ) : null}
-
-                                      {page ? (
-                                        <>
-                                          <div className="flex gap-2">
-                                            <div className="relative flex-1">
-                                              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--qm-text-muted)]" />
-                                              <input
-                                                type="text"
-                                                placeholder="Filter buffered rows..."
-                                                value={filterVal}
-                                                onChange={(e) =>
-                                                  setResultFilters((prev) => ({
-                                                    ...prev,
-                                                    [turn.id]: e.target.value,
-                                                  }))
-                                                }
-                                                className="qm-input py-1 pl-8 pr-2.5 text-xs"
-                                              />
-                                            </div>
-                                            <Button
-                                              type="button"
-                                              variant="secondary"
-                                              size="sm"
-                                              disabled={isPageLoading}
-                                              onClick={() =>
-                                                void handleFetchResultPage(turn.id, exec.executionId, {
-                                                  page: 0,
-                                                  filter: filterVal,
-                                                })
-                                              }
-                                            >
-                                              Filter
-                                            </Button>
-                                          </div>
-
-                                          <div className="max-h-72 overflow-auto rounded-md border border-[var(--qm-border)]">
-                                            <table className="w-full text-left text-xs">
-                                              <thead className="sticky top-0 bg-[var(--qm-bg-secondary)] text-[var(--qm-text-secondary)]">
-                                                <tr>
-                                                  {page.columns.map((col) => (
-                                                    <th
-                                                      key={col.name}
-                                                      className="whitespace-nowrap border-b border-[var(--qm-border)] px-3 py-2 font-mono text-xs font-semibold"
-                                                    >
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                          const nextDir =
-                                                            sortState?.col === col.name && sortState.dir === "asc"
-                                                              ? "desc"
-                                                              : "asc";
-                                                          setResultSorts((prev) => ({
-                                                            ...prev,
-                                                            [turn.id]: { col: col.name, dir: nextDir },
-                                                          }));
-                                                          void handleFetchResultPage(turn.id, exec.executionId, {
-                                                            page: 0,
-                                                            sortBy: col.name,
-                                                            sortDir: nextDir,
-                                                            filter: filterVal,
-                                                          });
-                                                        }}
-                                                        className="inline-flex items-center gap-1 hover:text-[var(--qm-text)] cursor-pointer"
-                                                      >
-                                                        {col.name}
-                                                        <ArrowUpDown className="h-3 w-3 opacity-60" />
-                                                      </button>
-                                                    </th>
-                                                  ))}
-                                                </tr>
-                                              </thead>
-                                              <tbody className="divide-y divide-[var(--qm-border)] bg-[var(--qm-surface-elevated)] font-mono text-xs">
-                                                {page.rows.length === 0 ? (
-                                                  <tr>
-                                                    <td
-                                                      colSpan={Math.max(1, page.columns.length)}
-                                                      className="px-3 py-5 text-center text-[var(--qm-text-secondary)]"
-                                                    >
-                                                      No matching rows in buffered result.
-                                                    </td>
-                                                  </tr>
-                                                ) : (
-                                                  page.rows.map((row, rIdx) => (
-                                                    <tr key={rIdx} className="hover:bg-[var(--qm-accent-soft)]/50">
-                                                      {row.map((cell, cIdx) => (
-                                                        <td
-                                                          key={cIdx}
-                                                          className="whitespace-nowrap px-3 py-1.5 text-[var(--qm-text)]"
-                                                        >
-                                                          {cell === null ? (
-                                                            <span className="italic text-[var(--qm-text-muted)]">
-                                                              NULL
-                                                            </span>
-                                                          ) : (
-                                                            String(cell)
-                                                          )}
-                                                        </td>
-                                                      ))}
-                                                    </tr>
-                                                  ))
-                                                )}
-                                              </tbody>
-                                            </table>
-                                          </div>
-
-                                          <div className="flex items-center justify-between text-xs text-[var(--qm-text-secondary)]">
-                                            <span>
-                                              Page {page.page + 1} · Showing {page.rows.length} of {page.filteredRows} buffered rows
-                                            </span>
-                                            <div className="flex gap-1.5">
-                                              <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                disabled={page.page === 0 || isPageLoading}
-                                                onClick={() =>
-                                                  void handleFetchResultPage(turn.id, exec.executionId, {
-                                                    page: page.page - 1,
-                                                    filter: filterVal,
-                                                    sortBy: sortState?.col,
-                                                    sortDir: sortState?.dir,
-                                                  })
-                                                }
-                                              >
-                                                Prev
-                                              </Button>
-                                              <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                disabled={
-                                                  (page.page + 1) * page.pageSize >= page.filteredRows ||
-                                                  isPageLoading
-                                                }
-                                                onClick={() =>
-                                                  void handleFetchResultPage(turn.id, exec.executionId, {
-                                                    page: page.page + 1,
-                                                    filter: filterVal,
-                                                    sortBy: sortState?.col,
-                                                    sortDir: sortState?.dir,
-                                                  })
-                                                }
-                                              >
-                                                Next
-                                              </Button>
-                                            </div>
-                                          </div>
-                                        </>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              ) : null}
-                            </>
-                          )}
+                                ) : null}
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
 
-                {generatingTurn ? (
-                  <div className="flex items-start gap-3">
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]">
-                      <Sparkles className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+                {streamingDraft ? (
+                  <div className="space-y-4">
+                    <div className="flex justify-end">
+                      <div className="max-w-[82%] rounded-2xl border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-2.5 text-sm leading-relaxed text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]">
+                        {streamingDraft.prompt}
+                      </div>
                     </div>
-                    <div
-                      role="status"
-                      aria-busy="true"
-                      className="flex-1 space-y-3 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-4"
-                    >
-                      <span className="sr-only">Generating and validating SQL...</span>
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-24 w-full rounded-md" />
-                      <Skeleton className="h-10 w-full rounded-md" />
+
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]">
+                        <Sparkles className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+                      </div>
+                      <div
+                        role="status"
+                        aria-busy={streamingDraft.status === "streaming"}
+                        className="min-w-0 flex-1 space-y-3"
+                      >
+                        <AiActivityTimeline
+                          events={streamingDraft.events}
+                          isActive={streamingDraft.status === "streaming"}
+                          defaultExpanded={true}
+                        />
+
+                        {streamingDraft.explanation || streamingDraft.clarification ? (
+                          <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-3.5">
+                            <StreamingMarkdown
+                              content={
+                                streamingDraft.explanation ||
+                                streamingDraft.clarification
+                              }
+                              isStreaming={streamingDraft.status === "streaming"}
+                            />
+                          </div>
+                        ) : null}
+
+                        {streamingDraft.sql ? (
+                          <SqlEditor
+                            sql={streamingDraft.sql}
+                            dialectLabel={activeConnection.engine}
+                          />
+                        ) : null}
+
+                        {streamingDraft.status === "streaming" &&
+                        !streamingDraft.sql &&
+                        !streamingDraft.explanation &&
+                        !streamingDraft.clarification ? (
+                          <div className="flex items-center gap-2 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2.5 text-xs text-[var(--qm-text-secondary)]">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--qm-accent)]" />
+                            <span>Waiting for first response token…</span>
+                          </div>
+                        ) : null}
+
+                        {streamingDraft.status === "failed" ||
+                        streamingDraft.status === "cancelled" ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-3.5 py-2.5 text-xs">
+                            <span
+                              className={
+                                streamingDraft.status === "failed"
+                                  ? "text-[var(--qm-error)]"
+                                  : "text-[var(--qm-text-secondary)]"
+                              }
+                            >
+                              {streamingDraft.error ||
+                                (streamingDraft.status === "cancelled"
+                                  ? "Generation cancelled."
+                                  : "Generation failed.")}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setStreamingDraft(null)}
+                              >
+                                Dismiss
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => void submitPrompt(streamingDraft.prompt)}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Retry
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 ) : null}
 
-                <div ref={messagesEndRef} />
+                  <div ref={messagesEndRef} />
                 </motion.div>
               </AnimatePresence>
             )}
@@ -2163,9 +3027,17 @@ export function WorkspaceStudioPage() {
                 {showScrollDown ? (
                   <motion.button
                     type="button"
-                    initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, y: 6 }
+                    }
                     animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: 6 }
+                    }
                     transition={{ duration: 0.15 }}
                     onClick={() => scrollToBottom()}
                     aria-label="Scroll to latest message"
@@ -2176,7 +3048,10 @@ export function WorkspaceStudioPage() {
                   </motion.button>
                 ) : null}
               </AnimatePresence>
-              <form onSubmit={handleAskQuestion} className="pointer-events-auto w-full">
+              <form
+                onSubmit={handleAskQuestion}
+                className="pointer-events-auto w-full"
+              >
                 <div className="flex items-end gap-2 rounded-3xl border border-[var(--qm-border-strong)] bg-[var(--qm-surface-elevated)]/95 p-2 shadow-[var(--qm-shadow-lg)] backdrop-blur-md transition-colors focus-within:border-[var(--qm-accent)]">
                   <textarea
                     ref={promptInputRef}
@@ -2189,25 +3064,34 @@ export function WorkspaceStudioPage() {
                     disabled={generatingTurn}
                     className="max-h-36 min-h-[40px] flex-1 resize-none bg-transparent px-3 py-2 text-sm text-[var(--qm-text)] placeholder:text-[var(--qm-text-muted)] focus:outline-none"
                   />
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    disabled={generatingTurn || !promptInput.trim()}
-                    className="h-9 shrink-0 rounded-full px-4"
-                  >
-                    {generatingTurn ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <>
-                        <Send className="h-3.5 w-3.5" />
-                        Generate
-                      </>
-                    )}
-                  </Button>
+                  {generatingTurn ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={cancelActiveGeneration}
+                      aria-label="Cancel generation"
+                      className="h-9 shrink-0 rounded-full px-4"
+                    >
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                      Stop
+                    </Button>
+                  ) : (
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={!promptInput.trim()}
+                      className="h-9 shrink-0 rounded-full px-4"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Generate
+                    </Button>
+                  )}
                 </div>
                 <p className="mt-1.5 text-center text-xs text-[var(--qm-text-muted)]">
-                  Only relevant schema metadata is sent to the AI provider — never credentials or table rows.
+                  Only relevant schema metadata is sent to the AI provider —
+                  never credentials or table rows.
                 </p>
               </form>
             </div>
@@ -2233,7 +3117,11 @@ export function WorkspaceStudioPage() {
         }}
       >
         <DialogContent
-          title={editingConn ? `Edit Connection: ${editingConn.label}` : "Add Database Connection"}
+          title={
+            editingConn
+              ? `Edit Connection: ${editingConn.label}`
+              : "Add Database Connection"
+          }
           description={
             editingConn
               ? "Update discrete connection settings. Leave password blank to keep the existing encrypted secret."
@@ -2258,7 +3146,10 @@ export function WorkspaceStudioPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="conn-label" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-label"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   Connection label
                 </label>
                 <input
@@ -2271,7 +3162,10 @@ export function WorkspaceStudioPage() {
                 />
               </div>
               <div>
-                <label htmlFor="conn-engine" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-engine"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   Database engine
                 </label>
                 <Select<DatabaseEngine>
@@ -2294,7 +3188,10 @@ export function WorkspaceStudioPage() {
 
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2">
-                <label htmlFor="conn-host" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-host"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   Host
                 </label>
                 <input
@@ -2310,7 +3207,10 @@ export function WorkspaceStudioPage() {
                 />
               </div>
               <div>
-                <label htmlFor="conn-port" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-port"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   Port
                 </label>
                 <input
@@ -2328,8 +3228,13 @@ export function WorkspaceStudioPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="conn-db" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
-                  {connEngine === "ORACLE" ? "Service Name / SID" : "Database Name"}
+                <label
+                  htmlFor="conn-db"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
+                  {connEngine === "ORACLE"
+                    ? "Service Name / SID"
+                    : "Database Name"}
                 </label>
                 <input
                   id="conn-db"
@@ -2339,12 +3244,17 @@ export function WorkspaceStudioPage() {
                     setConnDbOrService(e.target.value);
                     setConnectionVerified(false);
                   }}
-                  placeholder={connEngine === "ORACLE" ? "FREEPDB1" : "analytics"}
+                  placeholder={
+                    connEngine === "ORACLE" ? "FREEPDB1" : "analytics"
+                  }
                   className="qm-input px-3 py-1.5"
                 />
               </div>
               <div>
-                <label htmlFor="conn-ssl" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-ssl"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   TLS / SSL Mode
                 </label>
                 <Select<SslMode>
@@ -2355,13 +3265,26 @@ export function WorkspaceStudioPage() {
                     setConnectionVerified(false);
                   }}
                   options={[
-                    { value: "VERIFY_FULL", label: "VERIFY_FULL", description: "Strict TLS certificate verification" },
-                    { value: "REQUIRE", label: "REQUIRE", description: "Encrypted connection required" },
-                    { value: "DISABLE", label: "DISABLE (Local Dev)", description: "Plain TCP for local dev databases" },
+                    {
+                      value: "VERIFY_FULL",
+                      label: "VERIFY_FULL",
+                      description: "Strict TLS certificate verification",
+                    },
+                    {
+                      value: "REQUIRE",
+                      label: "REQUIRE",
+                      description: "Encrypted connection required",
+                    },
+                    {
+                      value: "DISABLE",
+                      label: "DISABLE (Local Dev)",
+                      description: "Plain TCP for local dev databases",
+                    },
                   ]}
                 />
                 <p className="mt-1 text-xs text-[var(--qm-text-muted)]">
-                  Use <span className="font-mono">DISABLE</span> for local plain-TCP DBs (e.g. localhost:1521/FREEPDB1).
+                  Use <span className="font-mono">DISABLE</span> for local
+                  plain-TCP DBs (e.g. localhost:1521/FREEPDB1).
                 </p>
               </div>
             </div>
@@ -2369,7 +3292,10 @@ export function WorkspaceStudioPage() {
             {connEngine === "ORACLE" ? (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="conn-ora-mode" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                  <label
+                    htmlFor="conn-ora-mode"
+                    className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
                     Oracle Target Type
                   </label>
                   <Select<OracleServiceMode>
@@ -2383,7 +3309,10 @@ export function WorkspaceStudioPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="conn-schema" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                  <label
+                    htmlFor="conn-schema"
+                    className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
                     Default Schema (optional)
                   </label>
                   <input
@@ -2398,7 +3327,10 @@ export function WorkspaceStudioPage() {
               </div>
             ) : (
               <div>
-                <label htmlFor="conn-schema" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-schema"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   Default Schema (optional)
                 </label>
                 <input
@@ -2414,7 +3346,10 @@ export function WorkspaceStudioPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="conn-user" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-user"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   Username
                 </label>
                 <input
@@ -2429,7 +3364,10 @@ export function WorkspaceStudioPage() {
                 />
               </div>
               <div>
-                <label htmlFor="conn-pass" className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                <label
+                  htmlFor="conn-pass"
+                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                >
                   {editingConn ? "New Password (optional)" : "Password"}
                 </label>
                 <input
@@ -2479,15 +3417,27 @@ export function WorkspaceStudioPage() {
                   variant="primary"
                   size="sm"
                   disabled={connSaving || (!editingConn && !connectionVerified)}
-                  title={!editingConn && !connectionVerified ? "Test connection successfully before saving" : undefined}
+                  title={
+                    !editingConn && !connectionVerified
+                      ? "Test connection successfully before saving"
+                      : undefined
+                  }
                 >
-                  {connSaving ? "Saving..." : editingConn ? "Save Changes" : "Save Connection"}
+                  {connSaving
+                    ? "Saving..."
+                    : editingConn
+                      ? "Save Changes"
+                      : "Save Connection"}
                 </Button>
               </div>
             </div>
             {!editingConn && !connectionVerified ? (
               <p className="text-right text-xs text-[var(--qm-text-muted)]">
-                Run <span className="font-medium text-[var(--qm-text)]">Test Connection</span> successfully to enable saving.
+                Run{" "}
+                <span className="font-medium text-[var(--qm-text)]">
+                  Test Connection
+                </span>{" "}
+                successfully to enable saving.
               </p>
             ) : null}
           </form>
@@ -2502,7 +3452,11 @@ export function WorkspaceStudioPage() {
         }}
       >
         <DialogContent
-          title={previewConn ? `Connection Details: ${previewConn.label}` : "Connection Details"}
+          title={
+            previewConn
+              ? `Connection Details: ${previewConn.label}`
+              : "Connection Details"
+          }
           description="Saved connection configuration (passwords and ciphertexts are never exposed)."
         >
           {previewConn ? (
@@ -2510,40 +3464,60 @@ export function WorkspaceStudioPage() {
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-4 text-xs">
                 <div>
                   <dt className="text-[var(--qm-text-secondary)]">Engine</dt>
-                  <dd className="mt-0.5 font-mono font-medium text-[var(--qm-accent)]">{previewConn.engine}</dd>
+                  <dd className="mt-0.5 font-mono font-medium text-[var(--qm-accent)]">
+                    {previewConn.engine}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-[var(--qm-text-secondary)]">Host : Port</dt>
+                  <dt className="text-[var(--qm-text-secondary)]">
+                    Host : Port
+                  </dt>
                   <dd className="mt-0.5 font-mono text-[var(--qm-text)] break-all">
                     {previewConn.host}:{previewConn.port}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[var(--qm-text-secondary)]">
-                    {previewConn.engine === "ORACLE" ? "Service Name / SID" : "Database Name"}
+                    {previewConn.engine === "ORACLE"
+                      ? "Service Name / SID"
+                      : "Database Name"}
                   </dt>
                   <dd className="mt-0.5 font-mono text-[var(--qm-text)]">
                     {previewConn.databaseOrService}
-                    {previewConn.oracleServiceMode ? ` (${previewConn.oracleServiceMode})` : ""}
+                    {previewConn.oracleServiceMode
+                      ? ` (${previewConn.oracleServiceMode})`
+                      : ""}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[var(--qm-text-secondary)]">TLS / SSL Mode</dt>
-                  <dd className="mt-0.5 font-mono text-[var(--qm-text)]">{previewConn.sslMode}</dd>
+                  <dt className="text-[var(--qm-text-secondary)]">
+                    TLS / SSL Mode
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-[var(--qm-text)]">
+                    {previewConn.sslMode}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[var(--qm-text-secondary)]">Username</dt>
-                  <dd className="mt-0.5 font-mono text-[var(--qm-text)]">{previewConn.username}</dd>
+                  <dd className="mt-0.5 font-mono text-[var(--qm-text)]">
+                    {previewConn.username}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-[var(--qm-text-secondary)]">Default Schema</dt>
+                  <dt className="text-[var(--qm-text-secondary)]">
+                    Default Schema
+                  </dt>
                   <dd className="mt-0.5 font-mono text-[var(--qm-text)]">
                     {previewConn.defaultSchema || "Default (user schema)"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[var(--qm-text-secondary)]">Config Version</dt>
-                  <dd className="mt-0.5 font-mono text-[var(--qm-success)]">v{previewConn.configVersion}</dd>
+                  <dt className="text-[var(--qm-text-secondary)]">
+                    Config Version
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-[var(--qm-success)]">
+                    v{previewConn.configVersion}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[var(--qm-text-secondary)]">Updated</dt>
@@ -2552,7 +3526,9 @@ export function WorkspaceStudioPage() {
                   </dd>
                 </div>
                 <div className="col-span-2">
-                  <dt className="text-[var(--qm-text-secondary)]">Target Fingerprint (SHA-256)</dt>
+                  <dt className="text-[var(--qm-text-secondary)]">
+                    Target Fingerprint (SHA-256)
+                  </dt>
                   <dd className="mt-0.5 font-mono text-xs text-[var(--qm-text-secondary)] break-all">
                     {previewConn.targetFingerprint}
                   </dd>
@@ -2632,7 +3608,10 @@ export function WorkspaceStudioPage() {
                   variant="primary"
                   size="sm"
                   onClick={() =>
-                    void runApprovedQuery(confirmWriteTurn.turn, confirmWriteTurn.sql)
+                    void runApprovedQuery(
+                      confirmWriteTurn.turn,
+                      confirmWriteTurn.sql,
+                    )
                   }
                 >
                   <Play className="h-3.5 w-3.5" />

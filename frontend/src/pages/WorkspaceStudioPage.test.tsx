@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceStudioPage } from "./WorkspaceStudioPage";
 import * as studioApi from "../services/studioApi";
+import * as streamingApi from "../services/streamingApi";
 
 const mockUseAuth = vi.fn();
 
@@ -33,6 +34,11 @@ vi.mock("../services/studioApi", () => ({
   rotateByokKey: vi.fn(),
   revokeByokKey: vi.fn(),
   fetchByokKeyHistory: vi.fn(),
+}));
+
+vi.mock("../services/streamingApi", () => ({
+  streamGenerateSqlTurn: vi.fn(),
+  streamGenerateIncognitoSqlTurn: vi.fn(),
 }));
 
 describe("WorkspaceStudioPage", () => {
@@ -107,30 +113,61 @@ describe("WorkspaceStudioPage", () => {
       queries: [],
     });
 
-    vi.mocked(studioApi.generateSqlTurn).mockResolvedValue({
-      id: "q-1",
-      sessionId: "sess-1",
-      connectionId: "conn-1",
-      promptText: "List all customers",
-      sanitizedErrorContext: null,
-      needsClarification: false,
-      clarificationQuestions: [],
-      candidateSql: "SELECT id, email FROM customers LIMIT 10",
-      explanation: "Fetches customer IDs and emails.",
-      governance: {
-        valid: true,
-        decision: "ALLOW",
-        operationType: "SELECT",
-        canonicalSql: "SELECT id, email FROM customers LIMIT 10",
-        astHash: "abcdef1234567890abcdef1234567890",
-        violationCode: null,
-        summary: "Read-only SELECT verified by AST governance.",
-        warnings: [],
-        referencedTables: ["customers"],
-        appliedSelectRowCap: 500,
+    vi.mocked(streamingApi.streamGenerateSqlTurn).mockImplementation(
+      async (_token, _wsId, _connId, _sessId, _payload, _signal, handlers) => {
+        handlers.onActivity?.({
+          id: "understanding_request",
+          stage: "UNDERSTANDING_REQUEST",
+          label: "Understanding your request",
+          message: "Request validated",
+          status: "COMPLETED",
+          timestamp: "2026-12-18T00:00:01Z",
+          durationMs: 12,
+        });
+        handlers.onActivity?.({
+          id: "validating_sql",
+          stage: "VALIDATING_SQL",
+          label: "Validating SQL security and permissions",
+          message: "Policy ALLOW · SELECT",
+          status: "COMPLETED",
+          timestamp: "2026-12-18T00:00:02Z",
+          durationMs: 8,
+        });
+        handlers.onToken?.({
+          field: "explanation",
+          delta: "Fetches customer IDs and emails.",
+          timestamp: "2026-12-18T00:00:02Z",
+        });
+        handlers.onResult?.({
+          id: "q-1",
+          sessionId: "sess-1",
+          connectionId: "conn-1",
+          promptText: "List all customers",
+          sanitizedErrorContext: null,
+          needsClarification: false,
+          clarificationQuestions: [],
+          candidateSql: "SELECT id, email FROM customers LIMIT 10",
+          explanation: "Fetches customer IDs and emails.",
+          governance: {
+            valid: true,
+            decision: "ALLOW",
+            operationType: "SELECT",
+            canonicalSql: "SELECT id, email FROM customers LIMIT 10",
+            astHash: "abcdef1234567890abcdef1234567890",
+            violationCode: null,
+            summary: "Read-only SELECT verified by AST governance.",
+            warnings: [],
+            referencedTables: ["customers"],
+            appliedSelectRowCap: 500,
+          },
+          createdAt: "2026-12-18T00:00:00Z",
+        });
+        handlers.onDone?.({
+          status: "COMPLETED",
+          timestamp: "2026-12-18T00:00:02Z",
+        });
       },
-      createdAt: "2026-12-18T00:00:00Z",
-    });
+    );
 
     render(
       <MemoryRouter initialEntries={["/workspaces/ws-1"]}>
@@ -148,16 +185,19 @@ describe("WorkspaceStudioPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Generate/i }));
 
     await waitFor(() => {
-      expect(studioApi.generateSqlTurn).toHaveBeenCalledWith(
+      expect(streamingApi.streamGenerateSqlTurn).toHaveBeenCalledWith(
         "mock-id-token",
         "ws-1",
         "conn-1",
         "sess-1",
         expect.objectContaining({ prompt: "List all customers" }),
+        expect.any(AbortSignal),
+        expect.any(Object),
       );
     });
 
     expect(await screen.findByText(/Policy: ALLOW · SELECT/i)).toBeInTheDocument();
     expect(screen.getByText(/Fetches customer IDs and emails/i)).toBeInTheDocument();
+    expect(screen.getByText(/Completed 2 steps/i)).toBeInTheDocument();
   });
 });
