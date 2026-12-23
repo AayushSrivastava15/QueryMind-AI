@@ -20,6 +20,7 @@ import com.querymind.ai.AiProviderException;
 import com.querymind.ai.AiSqlCandidate;
 import com.querymind.ai.DbErrorSanitizer;
 import com.querymind.ai.PromptBuilder;
+import com.querymind.ai.PromptIntentClassifier;
 import com.querymind.ai.stream.ActivityEvent;
 import com.querymind.ai.stream.ActivityEventStatus;
 import com.querymind.ai.stream.ActivityStage;
@@ -56,6 +57,7 @@ public class QueryGenerationService {
         private final ConnectionService connectionService;
         private final SchemaIntelligenceService schemaService;
         private final PromptBuilder promptBuilder;
+        private final PromptIntentClassifier promptIntentClassifier;
         private final DbErrorSanitizer errorSanitizer;
         private final AiGateway aiGateway;
         private final SqlGovernanceService governanceService;
@@ -70,6 +72,7 @@ public class QueryGenerationService {
                         ConnectionService connectionService,
                         SchemaIntelligenceService schemaService,
                         PromptBuilder promptBuilder,
+                        PromptIntentClassifier promptIntentClassifier,
                         DbErrorSanitizer errorSanitizer,
                         AiGateway aiGateway,
                         SqlGovernanceService governanceService,
@@ -82,6 +85,7 @@ public class QueryGenerationService {
                 this.connectionService = connectionService;
                 this.schemaService = schemaService;
                 this.promptBuilder = promptBuilder;
+                this.promptIntentClassifier = promptIntentClassifier;
                 this.errorSanitizer = errorSanitizer;
                 this.aiGateway = aiGateway;
                 this.governanceService = governanceService;
@@ -245,6 +249,28 @@ public class QueryGenerationService {
                 completeStep(sink, ActivityStage.INSPECTING_CONNECTION, stepStart,
                                 "Target dialect: " + conn.getEngine().name());
 
+                java.util.Optional<AiSqlCandidate> nonSqlCandidate = promptIntentClassifier.classifyNonSql(
+                                request.prompt(), conn.getEngine());
+                if (nonSqlCandidate.isPresent()) {
+                        AiSqlCandidate reply = nonSqlCandidate.get();
+                        stepStart = startStep(sink, ActivityStage.GENERATING_RESPONSE, "Preparing response");
+                        GeneratedQueryDto result = new GeneratedQueryDto(
+                                        "incognito-" + UUID.randomUUID(),
+                                        "incognito",
+                                        connectionId,
+                                        request.prompt().trim(),
+                                        null,
+                                        false,
+                                        List.of(),
+                                        null,
+                                        reply.explanation(),
+                                        null,
+                                        OffsetDateTime.now(ZoneOffset.UTC));
+                        completeStep(sink, ActivityStage.GENERATING_RESPONSE, stepStart,
+                                        "Conversational response ready (not saved in Incognito)");
+                        return result;
+                }
+
                 throwIfCancelled(sink);
                 stepStart = startStep(sink, ActivityStage.GATHERING_SCHEMA,
                                 "Reading schema metadata for this connection");
@@ -276,7 +302,7 @@ public class QueryGenerationService {
 
                 SqlGovernanceResult governance = null;
                 String finalSql = null;
-                if (!candidate.needsClarification()) {
+                if (!candidate.needsClarification() && StringUtils.hasText(candidate.sql())) {
                         throwIfCancelled(sink);
                         stepStart = startStep(sink, ActivityStage.VALIDATING_SQL,
                                         "Running AST security and policy checks");
@@ -346,6 +372,54 @@ public class QueryGenerationService {
                 completeStep(sink, ActivityStage.INSPECTING_CONNECTION, stepStart,
                                 "Target dialect: " + conn.getEngine().name());
 
+                java.util.Optional<AiSqlCandidate> nonSqlCandidate = promptIntentClassifier.classifyNonSql(
+                                request.prompt(), conn.getEngine());
+                if (nonSqlCandidate.isPresent()) {
+                        AiSqlCandidate reply = nonSqlCandidate.get();
+                        stepStart = startStep(sink, ActivityStage.GENERATING_RESPONSE,
+                                        "Saving conversational response");
+                        GeneratedQueryEntity persisted = queryRepository.save(new GeneratedQueryEntity(
+                                        sessionId,
+                                        workspaceId,
+                                        connectionId,
+                                        ctx.userId(),
+                                        request.prompt().trim(),
+                                        null,
+                                        false,
+                                        "[]",
+                                        null,
+                                        reply.explanation(),
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null));
+                        session.touch();
+                        sessionRepository.save(session);
+                        auditService.recordEvent(
+                                        workspaceId,
+                                        connectionId,
+                                        ctx.userId(),
+                                        "CONVERSATIONAL_RESPONSE",
+                                        "SUCCEEDED",
+                                        conn.getEngine().name(),
+                                        conn.getLabel(),
+                                        null);
+                        completeStep(sink, ActivityStage.GENERATING_RESPONSE, stepStart, "Final response ready");
+                        return new GeneratedQueryDto(
+                                        persisted.getId(),
+                                        persisted.getSessionId(),
+                                        persisted.getConnectionId(),
+                                        persisted.getPromptText(),
+                                        null,
+                                        false,
+                                        List.of(),
+                                        null,
+                                        persisted.getExplanation(),
+                                        null,
+                                        persisted.getCreatedAt());
+                }
+
                 throwIfCancelled(sink);
                 stepStart = startStep(sink, ActivityStage.GATHERING_SCHEMA,
                                 "Reading schema metadata for this connection");
@@ -382,7 +456,7 @@ public class QueryGenerationService {
 
                 SqlGovernanceResult governance = null;
                 String finalSql = null;
-                if (!candidate.needsClarification()) {
+                if (!candidate.needsClarification() && StringUtils.hasText(candidate.sql())) {
                         throwIfCancelled(sink);
                         stepStart = startStep(sink, ActivityStage.VALIDATING_SQL,
                                         "Running AST security and policy checks");
@@ -416,7 +490,8 @@ public class QueryGenerationService {
                                 governance != null ? writeJsonList(governance.referencedTables()) : null,
                                 governance != null ? governance.astHash() : null));
 
-                if (history.isEmpty() && (session.getTitle().endsWith(" Session")
+                boolean isConversational = !candidate.needsClarification() && !StringUtils.hasText(finalSql);
+                if (!isConversational && history.isEmpty() && (session.getTitle().endsWith(" Session")
                                 || "New Chat".equalsIgnoreCase(session.getTitle()))) {
                         String autoTitle = request.prompt().trim();
                         if (autoTitle.length() > 60) {
@@ -430,8 +505,11 @@ public class QueryGenerationService {
 
                 String auditType = candidate.needsClarification()
                                 ? "SQL_CLARIFICATION_REQUESTED"
-                                : (governance.valid() ? "SQL_CANDIDATE_GENERATED" : "SQL_CANDIDATE_POLICY_DENIED");
-                String auditOutcome = (!candidate.needsClarification() && !governance.valid()) ? "DENIED" : "SUCCEEDED";
+                                : (governance == null
+                                                ? "CONVERSATIONAL_RESPONSE"
+                                                : (governance.valid() ? "SQL_CANDIDATE_GENERATED"
+                                                                : "SQL_CANDIDATE_POLICY_DENIED"));
+                String auditOutcome = (governance != null && !governance.valid()) ? "DENIED" : "SUCCEEDED";
 
                 auditService.recordEvent(
                                 workspaceId,

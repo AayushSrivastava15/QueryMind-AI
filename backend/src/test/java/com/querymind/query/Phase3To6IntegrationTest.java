@@ -6,6 +6,9 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -206,6 +209,36 @@ class Phase3To6IntegrationTest {
         String sessionId = objectMapper.readTree(sessionRes.getResponse().getContentAsString())
                 .path("data").path("id").asText();
 
+        // 5b. Greeting prompt -> fast-path conversational reply, no SQL, no LLM call
+        clearInvocations(aiGateway);
+        mockMvc.perform(post("/api/v1/workspaces/" + workspaceId + "/connections/" + conn1Id + "/sessions/" + sessionId + "/queries")
+                        .header("Authorization", "Bearer token-alice")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"hi\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.needsClarification").value(false))
+                .andExpect(jsonPath("$.data.candidateSql").doesNotExist())
+                .andExpect(jsonPath("$.data.governance").doesNotExist())
+                .andExpect(jsonPath("$.data.explanation").value(containsString("POSTGRESQL")));
+        verify(aiGateway, never()).generateSqlCandidate(any());
+
+        // 5c. Non-SQL / DDL decline from model (sql=null, needsClarification=false) -> no NPE
+        when(aiGateway.generateSqlCandidate(any())).thenReturn(new AiSqlCandidate(
+                false,
+                List.of(),
+                null,
+                "Only single-statement SELECT, INSERT, UPDATE, and DELETE queries are supported."
+        ));
+        mockMvc.perform(post("/api/v1/workspaces/" + workspaceId + "/connections/" + conn1Id + "/sessions/" + sessionId + "/queries")
+                        .header("Authorization", "Bearer token-alice")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"DROP TABLE customers\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.needsClarification").value(false))
+                .andExpect(jsonPath("$.data.candidateSql").doesNotExist())
+                .andExpect(jsonPath("$.data.governance").doesNotExist())
+                .andExpect(jsonPath("$.data.explanation").value(containsString("SELECT, INSERT, UPDATE, and DELETE")));
+
         // 6. Generate valid SELECT -> verified by Phase 6 AST policy engine
         when(aiGateway.generateSqlCandidate(any())).thenReturn(new AiSqlCandidate(
                 false,
@@ -279,6 +312,7 @@ class Phase3To6IntegrationTest {
                         "CONNECTION_CREATED",
                         "SCHEMA_INTROSPECTED",
                         "QUERY_SESSION_CREATED",
+                        "CONVERSATIONAL_RESPONSE",
                         "SQL_CANDIDATE_GENERATED",
                         "SQL_CLARIFICATION_REQUESTED",
                         "SQL_CANDIDATE_POLICY_DENIED",

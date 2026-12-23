@@ -516,10 +516,13 @@ public class HttpAiGateway implements AiGateway {
             }
 
             if (!StringUtils.hasText(sql)) {
+                if (StringUtils.hasText(explanation)) {
+                    return new AiSqlCandidate(false, List.of(), null, explanation.trim());
+                }
                 throw new AiProviderException(
                         "INVALID_AI_OUTPUT",
                         HttpStatus.BAD_GATEWAY,
-                        "AI provider response contained neither a SQL candidate nor clarification questions."
+                        "AI provider response contained neither a SQL candidate, clarification questions, nor an explanation."
                 );
             }
             return new AiSqlCandidate(false, List.of(), sql.trim(), StringUtils.hasText(explanation) ? explanation.trim() : "");

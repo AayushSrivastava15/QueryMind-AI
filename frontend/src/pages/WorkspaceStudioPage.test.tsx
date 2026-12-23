@@ -200,4 +200,59 @@ describe("WorkspaceStudioPage", () => {
     expect(screen.getByText(/Fetches customer IDs and emails/i)).toBeInTheDocument();
     expect(screen.getByText(/Completed 2 steps/i)).toBeInTheDocument();
   });
+
+  it("renders conversational no-SQL responses without an SQL editor or approval bar", async () => {
+    vi.mocked(studioApi.createQuerySession).mockResolvedValue({
+      id: "sess-conv",
+      workspaceId: "ws-1",
+      connectionId: "conn-1",
+      title: "Sales PG Session",
+      status: "ACTIVE",
+      createdAt: "2026-12-18T00:00:00Z",
+      updatedAt: "2026-12-18T00:00:00Z",
+      queries: [],
+    });
+
+    vi.mocked(streamingApi.streamGenerateSqlTurn).mockImplementation(
+      async (_token, _wsId, _connId, _sessId, _payload, _signal, handlers) => {
+        handlers.onResult?.({
+          id: "q-hi",
+          sessionId: "sess-conv",
+          connectionId: "conn-1",
+          promptText: "hi",
+          sanitizedErrorContext: null,
+          needsClarification: false,
+          clarificationQuestions: [],
+          candidateSql: null,
+          explanation: "Hi! I'm QueryMind AI, connected to your POSTGRESQL database.",
+          governance: null,
+          createdAt: "2026-12-18T00:00:00Z",
+        });
+        handlers.onDone?.({
+          status: "COMPLETED",
+          timestamp: "2026-12-18T00:00:01Z",
+        });
+      },
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/workspaces/ws-1"]}>
+        <Routes>
+          <Route path="/workspaces/:workspaceId" element={<WorkspaceStudioPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Sales PG")).length).toBeGreaterThanOrEqual(1);
+    const input = screen.getByLabelText(/Natural language database question/i);
+    fireEvent.change(input, { target: { value: "hi" } });
+    fireEvent.click(screen.getByRole("button", { name: /Generate/i }));
+
+    expect(
+      await screen.findByText(/Hi! I'm QueryMind AI, connected to your POSTGRESQL database\./i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Approve & Run/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Open in New SQL Tab/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Clarification Needed/i)).not.toBeInTheDocument();
+  });
 });

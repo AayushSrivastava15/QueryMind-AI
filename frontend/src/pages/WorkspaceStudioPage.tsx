@@ -2065,7 +2065,7 @@ export function WorkspaceStudioPage() {
                                 <StreamingMarkdown content={turn.explanation} />
                               ) : null}
 
-                              {isEditing ? (
+                              {!displaySql ? null : isEditing ? (
                                 <div className="space-y-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-3.5">
                                   <label
                                     htmlFor={`edit-sql-${turn.id}`}
