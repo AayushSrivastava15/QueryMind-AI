@@ -470,6 +470,9 @@ Provide:
 - Work only on the currently approved development branch.
 - Never directly push to main.
 - Never merge staging into main without explicit user approval.
+- When finishing a task that modifies repository files, automatically commit the task's changes and push **only to `staging`** (after checks pass).
+- Before committing and pushing, verify the active branch is `staging` (`git branch --show-current`). If on any other branch (including `main`), stop and ask the user instead of committing or pushing.
+- Stage only the files changed for the completed task; never commit unrelated local edits, secrets, generated artifacts, or `.env` files.
 - Never discard user changes.
 - Never force-push.
 - Never rewrite commit history without explicit permission.

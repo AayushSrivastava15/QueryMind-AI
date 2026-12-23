@@ -51,6 +51,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { SqlEditor } from "../components/visualizations/SqlEditor";
 import { useAuth } from "../features/auth/AuthContext";
+import { ApiClientError } from "../services/apiClient";
 import {
   createApprovalChallenge,
   createConnection,
@@ -180,6 +181,7 @@ export function WorkspaceStudioPage() {
 
   // Saved encrypted BYOK vault state (Phase 9)
   const [byokOpen, setByokOpen] = useState(false);
+  const [aiUnconfiguredMessage, setAiUnconfiguredMessage] = useState<string | null>(null);
   const [byokKeys, setByokKeys] = useState<ByokCredentialDto[]>([]);
   const activeByokKey = useMemo(
     () => byokKeys.find((k) => k.status === "ACTIVE" && k.active) ?? null,
@@ -779,7 +781,16 @@ export function WorkspaceStudioPage() {
       });
       setPromptInput("");
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "SQL generation failed.");
+      if (
+        err instanceof ApiClientError &&
+        (err.code === "AI_PROVIDER_UNCONFIGURED" ||
+          err.code === "BYOK_CREDENTIALS_REQUIRED" ||
+          err.code === "AI_MODEL_REQUIRED")
+      ) {
+        setAiUnconfiguredMessage(err.message);
+      } else {
+        setBannerError(err instanceof Error ? err.message : "SQL generation failed.");
+      }
     } finally {
       setGeneratingTurn(false);
     }
@@ -1565,7 +1576,6 @@ export function WorkspaceStudioPage() {
                 </p>
                 <p className="truncate text-xs text-[var(--qm-text-secondary)]">
                   {probeMessage.latencyMs}ms · {probeMessage.serverVersion}
-                  {probeHovered ? " · Paused while hovering" : " · Auto-closes in 10s"}
                 </p>
               </div>
             </div>
@@ -2728,6 +2738,46 @@ export function WorkspaceStudioPage() {
                 "Delete Chat"
               )}
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Provider Not Configured Dialog */}
+      <Dialog
+        open={aiUnconfiguredMessage !== null}
+        onOpenChange={(open) => {
+          if (!open) setAiUnconfiguredMessage(null);
+        }}
+      >
+        <DialogContent
+          title="No AI Provider Configured"
+          description="Set up QueryMind API, Bring Your Own Key (BYOK), or a local AI endpoint before generating SQL."
+        >
+          <div className="space-y-4">
+            <p className="rounded-lg border border-[var(--qm-warning)]/35 bg-[var(--qm-warning)]/10 px-3 py-2 text-xs text-[var(--qm-text-secondary)]">
+              {aiUnconfiguredMessage}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setAiUnconfiguredMessage(null)}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setAiUnconfiguredMessage(null);
+                  setByokOpen(true);
+                }}
+              >
+                Configure AI Provider
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
