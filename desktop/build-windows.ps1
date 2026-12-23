@@ -45,9 +45,25 @@ if (-not $SkipInstaller) {
     if (-not (Test-Path "node_modules")) {
         npm.cmd install
     }
-    npm.cmd run dist:win
+
+    # Close any running non-elevated QueryMind AI instance so dist\win-unpacked is not locked
+    Get-Process "QueryMind AI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+    $OutDir = "dist"
+    $LockedFile = Join-Path $PSScriptRoot "dist\win-unpacked\icudtl.dat"
+    if (Test-Path $LockedFile) {
+        try {
+            $fs = [System.IO.File]::Open($LockedFile, 'Open', 'ReadWrite', 'None')
+            $fs.Close()
+        } catch {
+            Write-Warning "An elevated 'QueryMind AI.exe' instance is still open; outputting fresh build to desktop\dist\release\"
+            $OutDir = "dist/release"
+        }
+    }
+
+    npx.cmd electron-builder --win nsis "--config.directories.output=$OutDir"
     Pop-Location
-    Write-Host "`nDone! Installer output: desktop\dist\" -ForegroundColor Green
+    Write-Host "`nDone! Executable output: desktop\$OutDir\win-unpacked\QueryMind AI.exe" -ForegroundColor Green
 } else {
     Write-Host "`nResources staged at desktop\resources\. Run 'cd desktop; npm.cmd install; npm.cmd start' to test locally." -ForegroundColor Green
 }

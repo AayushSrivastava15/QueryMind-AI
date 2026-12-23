@@ -31,6 +31,7 @@ import {
   revokeByokKey,
   rotateByokKey,
 } from "../../services/studioApi";
+import { evaluateLocalModelHealth } from "../../lib/localAiHealth";
 import type {
   ByokCredentialDto,
   ByokHistoryResponse,
@@ -84,7 +85,7 @@ export function ByokVaultDialog({
   const [tab, setTab] = useState<"keys" | "local" | "add" | "history">("keys");
   const prefersReducedMotion = useReducedMotion();
   const [keys, setKeys] = useState<ByokCredentialDto[]>([]);
-  const [localRuntimes, setLocalRuntimes] = useState<LocalRuntimeStatus[]>([]);
+  const [localRuntimes, setLocalRuntimes] = useState<LocalRuntimeStatus[] | null>(null);
   const [localScanning, setLocalScanning] = useState(false);
   const [localActivatingModel, setLocalActivatingModel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -177,8 +178,9 @@ export function ByokVaultDialog({
     if (open) {
       setNotice(null);
       void loadKeys();
+      void scanLocalModels();
     }
-  }, [open, loadKeys]);
+  }, [open, loadKeys, scanLocalModels]);
 
   useEffect(() => {
     if (open && tab === "local") {
@@ -372,13 +374,22 @@ export function ByokVaultDialog({
                 keys.map((cred) => {
                   const isRevoked = cred.status === "REVOKED";
                   const isBusy = busyKeyId === cred.id;
+                  const isLocalModel = cred.providerType === "LOCAL_OPENAI";
+                  const localHealth = evaluateLocalModelHealth(cred, localRuntimes, localScanning);
+                  const isLocalUnhealthy =
+                    isLocalModel &&
+                    !isRevoked &&
+                    (localHealth.state === "offline" || localHealth.state === "model_missing");
+
                   return (
                     <div
                       key={cred.id}
-                      className={`rounded-lg border p-3.5 ${
-                        cred.active
-                          ? "border-[var(--qm-success)]/45 bg-[var(--qm-success-soft)]"
-                          : "border-[var(--qm-border)] bg-[var(--qm-surface)]"
+                      className={`rounded-lg border p-3.5 transition-colors ${
+                        isLocalUnhealthy && cred.active
+                          ? "border-[var(--qm-warning)]/55 bg-[var(--qm-warning-soft)]"
+                          : cred.active
+                            ? "border-[var(--qm-success)]/45 bg-[var(--qm-success-soft)]"
+                            : "border-[var(--qm-border)] bg-[var(--qm-surface)]"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -387,9 +398,53 @@ export function ByokVaultDialog({
                             <span className="text-sm font-semibold text-[var(--qm-text)]">
                               {cred.label}
                             </span>
-                            <Badge variant={isRevoked ? "default" : cred.active ? "teal" : "accent"}>
-                              {isRevoked ? "REVOKED" : cred.active ? "ACTIVE DEFAULT" : "STANDBY"}
+                            <Badge
+                              variant={
+                                isRevoked
+                                  ? "default"
+                                  : isLocalUnhealthy && cred.active
+                                    ? "amber"
+                                    : cred.active
+                                      ? "teal"
+                                      : "accent"
+                              }
+                            >
+                              {isRevoked
+                                ? "REVOKED"
+                                : isLocalUnhealthy && cred.active
+                                  ? "SELECTED (OFFLINE)"
+                                  : cred.active
+                                    ? "ACTIVE DEFAULT"
+                                    : "STANDBY"}
                             </Badge>
+                            {isLocalModel && !isRevoked ? (
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                  localHealth.state === "online"
+                                    ? "border-[var(--qm-success)]/40 bg-[var(--qm-surface-elevated)] text-[var(--qm-success)]"
+                                    : localHealth.state === "checking"
+                                      ? "border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] text-[var(--qm-text-secondary)]"
+                                      : "border-[var(--qm-error)]/40 bg-[var(--qm-error-soft)] text-[var(--qm-error)]"
+                                }`}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    localHealth.state === "online"
+                                      ? "bg-[var(--qm-success)]"
+                                      : localHealth.state === "checking"
+                                        ? "animate-pulse bg-[var(--qm-accent)]"
+                                        : "bg-[var(--qm-error)]"
+                                  }`}
+                                />
+                                {localHealth.state === "online"
+                                  ? "Runtime Online"
+                                  : localHealth.state === "checking"
+                                    ? "Checking…"
+                                    : localHealth.state === "model_missing"
+                                      ? "Model Missing"
+                                      : "Server Offline"}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="mt-1 font-mono text-xs text-[var(--qm-text-secondary)]">
                             {cred.providerType} · {cred.modelName} ·{" "}
@@ -420,18 +475,34 @@ export function ByokVaultDialog({
                           ) : null}
                           {!isRevoked ? (
                             <>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setRotatingId(rotatingId === cred.id ? null : cred.id);
-                                  setRotateKeyInput("");
-                                }}
-                                aria-label={`Rotate key ${cred.label}`}
-                              >
-                                <RotateCw className="h-3.5 w-3.5" />
-                              </Button>
+                              {isLocalModel ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={localScanning}
+                                  onClick={() => void scanLocalModels()}
+                                  aria-label={`Re-check local model ${cred.label}`}
+                                  title="Re-check local server status"
+                                >
+                                  <RefreshCw
+                                    className={`h-3.5 w-3.5 ${localScanning ? "animate-spin" : ""}`}
+                                  />
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setRotatingId(rotatingId === cred.id ? null : cred.id);
+                                    setRotateKeyInput("");
+                                  }}
+                                  aria-label={`Rotate key ${cred.label}`}
+                                >
+                                  <RotateCw className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -448,14 +519,78 @@ export function ByokVaultDialog({
                         </div>
                       </div>
 
+                      {isLocalUnhealthy ? (
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--qm-warning)]/35 bg-[var(--qm-surface-elevated)] px-3 py-2 text-xs text-[var(--qm-text)]">
+                          <span className="flex items-center gap-2">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[var(--qm-warning)]" />
+                            <span>
+                              {localHealth.state === "model_missing"
+                                ? `${localHealth.runtimeName} is running, but "${cred.modelName}" is not installed.`
+                                : `${localHealth.runtimeName} is currently offline on this PC${
+                                    cred.lastUsedAt ? ` (last active ${formatRelative(cred.lastUsedAt)})` : ""
+                                  }. Start ${localHealth.runtimeName} or switch models.`}
+                            </span>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={localScanning}
+                              onClick={() => void scanLocalModels()}
+                              className="h-7 px-2.5 text-[11px]"
+                            >
+                              Re-check
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => setTab("local")}
+                              className="h-7 px-2.5 text-[11px]"
+                            >
+                              Local AI Tab
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+
                       <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--qm-border)] pt-2.5 text-xs sm:grid-cols-4">
                         <div>
                           <span className="flex items-center gap-1 text-[var(--qm-text-secondary)]">
-                            <Clock className="h-3 w-3" /> Uptime
+                            {isLocalModel ? (
+                              <>
+                                <Cpu className="h-3 w-3" /> Runtime
+                              </>
+                            ) : (
+                              <>
+                                <Clock className="h-3 w-3" /> Added
+                              </>
+                            )}
                           </span>
-                          <span className="font-mono text-[var(--qm-text)]">
-                            {formatUptime(cred.uptimeSeconds)}
-                          </span>
+                          {isLocalModel ? (
+                            <span
+                              className={`font-medium ${
+                                localHealth.state === "online"
+                                  ? "text-[var(--qm-success)]"
+                                  : localHealth.state === "checking"
+                                    ? "text-[var(--qm-text-secondary)]"
+                                    : "text-[var(--qm-error)]"
+                              }`}
+                            >
+                              {localHealth.state === "online"
+                                ? `${localHealth.runtimeName} Online`
+                                : localHealth.state === "checking"
+                                  ? "Probing…"
+                                  : localHealth.state === "model_missing"
+                                    ? "Model Missing"
+                                    : "Offline"}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-[var(--qm-text)]">
+                              {formatUptime(cred.uptimeSeconds)} ago
+                            </span>
+                          )}
                         </div>
                         <div>
                           <span className="flex items-center gap-1 text-[var(--qm-text-secondary)]">
@@ -526,7 +661,7 @@ export function ByokVaultDialog({
                 </Button>
               </div>
 
-              {localScanning ? (
+              {localScanning || localRuntimes === null ? (
                 <div role="status" aria-busy="true" className="space-y-2.5">
                   <span className="sr-only">Scanning for local AI runtimes...</span>
                   <Skeleton className="h-20 w-full rounded-lg" />

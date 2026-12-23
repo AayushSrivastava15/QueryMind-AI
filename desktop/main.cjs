@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -20,6 +20,9 @@ const MIME_TYPES = {
 let backendProcess = null;
 let staticServer = null;
 let mainWindow = null;
+
+// Ensure localhost resolves immediately to IPv4 loopback without IPv6 fallback lag
+app.commandLine.appendSwitch("host-resolver-rules", "MAP localhost 127.0.0.1");
 
 const TITLEBAR_COLORS = {
   light: { color: "#dce3e7", symbolColor: "#263238" },
@@ -147,6 +150,27 @@ function stopSidecars() {
   }
 }
 
+function isTrustedAuthPopupUrl(rawUrl) {
+  if (!rawUrl || rawUrl === "about:blank") {
+    // Firebase JS SDK opens about:blank synchronously before navigating to the OAuth handler
+    return true;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "accounts.google.com" ||
+      host.endsWith(".google.com") ||
+      host.endsWith(".googleapis.com") ||
+      host.endsWith(".firebaseapp.com") ||
+      host.endsWith(".web.app")
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function boot() {
   const paths = resolveBundledPaths();
   if (!fs.existsSync(paths.backendJar)) {
@@ -189,7 +213,7 @@ async function boot() {
         QUERYMIND_DESKTOP_DATA_DIR: dataDir.replace(/\\/g, "/"),
         QUERYMIND_MASTER_KEY_BASE64: masterKeyBase64,
         QUERYMIND_DESKTOP_SESSION_TOKEN: sessionToken,
-        CORS_ALLOWED_ORIGINS: `http://127.0.0.1:${uiPort}`,
+        CORS_ALLOWED_ORIGINS: `http://localhost:${uiPort},http://127.0.0.1:${uiPort}`,
       },
       stdio: "ignore",
       windowsHide: true,
@@ -213,13 +237,15 @@ async function boot() {
     height: 860,
     minWidth: 980,
     minHeight: 640,
+    show: false,
+    backgroundColor: "#0b0f16",
     title: "QueryMind AI",
     icon: path.join(__dirname, "icon.png"),
     autoHideMenuBar: true,
     titleBarStyle: "hidden",
     titleBarOverlay:
       process.platform === "win32"
-        ? { ...TITLEBAR_COLORS.light, height: 36 }
+        ? { ...TITLEBAR_COLORS.dark, height: 36 }
         : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -227,6 +253,13 @@ async function boot() {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  mainWindow.once("ready-to-show", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 
   mainWindow.on("closed", () => {
@@ -247,10 +280,41 @@ async function boot() {
     }
   });
 
-  // Prevent opening browser popups or dragging external files into the window
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // Allow Firebase/Google OAuth sign-in popups as child windows; route external https links to OS browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isTrustedAuthPopupUrl(url)) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          width: 520,
+          height: 680,
+          parent: mainWindow || undefined,
+          modal: false,
+          autoHideMenuBar: true,
+          backgroundColor: "#0b0f16",
+          title: "Sign in — QueryMind AI",
+          icon: path.join(__dirname, "icon.png"),
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
+    }
 
-  await mainWindow.loadURL(`http://127.0.0.1:${uiPort}/`);
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:") {
+        void shell.openExternal(url);
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+    return { action: "deny" };
+  });
+
+  await mainWindow.loadURL(`http://localhost:${uiPort}/`);
 }
 
 app.whenReady().then(() => {

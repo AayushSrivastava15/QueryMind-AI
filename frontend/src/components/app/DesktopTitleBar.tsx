@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getDesktopBridge } from "../../config/env";
 import { useTheme } from "../theme/ThemeProvider";
@@ -15,6 +16,7 @@ export function DesktopTitleBar() {
   const navigate = useNavigate();
   const { setPreference } = useTheme();
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
+  const prefersReducedMotion = useReducedMotion();
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,30 +82,38 @@ export function DesktopTitleBar() {
           >
             File
           </button>
-          {openMenu === "file" ? (
-            <div className="absolute left-0 top-full mt-1 w-44 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]">
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setOpenMenu(null);
-                  navigate("/workspaces");
-                }}
+          <AnimatePresence>
+            {openMenu === "file" ? (
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: 3, scale: 0.98 }}
+                transition={{ duration: 0.13, ease: "easeOut" }}
+                className="absolute left-0 top-full mt-1 w-44 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]"
               >
-                Workspaces
-              </button>
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setOpenMenu(null);
-                  navigate("/settings");
-                }}
-              >
-                Settings
-              </button>
-            </div>
-          ) : null}
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    navigate("/workspaces");
+                  }}
+                >
+                  Workspaces
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    navigate("/settings");
+                  }}
+                >
+                  Settings
+                </button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
 
         {/* View Menu */}
@@ -117,40 +127,48 @@ export function DesktopTitleBar() {
           >
             View
           </button>
-          {openMenu === "view" ? (
-            <div className="absolute left-0 top-full mt-1 w-44 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]">
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setPreference("light");
-                  setOpenMenu(null);
-                }}
+          <AnimatePresence>
+            {openMenu === "view" ? (
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: 3, scale: 0.98 }}
+                transition={{ duration: 0.13, ease: "easeOut" }}
+                className="absolute left-0 top-full mt-1 w-44 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]"
               >
-                Light Grey Theme
-              </button>
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setPreference("dark");
-                  setOpenMenu(null);
-                }}
-              >
-                Dark Theme
-              </button>
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setPreference("system");
-                  setOpenMenu(null);
-                }}
-              >
-                Follow System Theme
-              </button>
-            </div>
-          ) : null}
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setPreference("light");
+                    setOpenMenu(null);
+                  }}
+                >
+                  Light Grey Theme
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setPreference("dark");
+                    setOpenMenu(null);
+                  }}
+                >
+                  Dark Theme
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setPreference("system");
+                    setOpenMenu(null);
+                  }}
+                >
+                  Follow System Theme
+                </button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
 
         {/* Help Menu */}
@@ -164,30 +182,38 @@ export function DesktopTitleBar() {
           >
             Help
           </button>
-          {openMenu === "help" ? (
-            <div className="absolute left-0 top-full mt-1 w-44 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]">
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setOpenMenu(null);
-                  navigate("/status");
-                }}
+          <AnimatePresence>
+            {openMenu === "help" ? (
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: 3, scale: 0.98 }}
+                transition={{ duration: 0.13, ease: "easeOut" }}
+                className="absolute left-0 top-full mt-1 w-44 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1 shadow-[var(--qm-shadow-lg)]"
               >
-                System Status
-              </button>
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  setOpenMenu(null);
-                  navigate("/settings?tab=shortcuts");
-                }}
-              >
-                Keyboard Shortcuts
-              </button>
-            </div>
-          ) : null}
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    navigate("/status");
+                  }}
+                >
+                  System Status
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    navigate("/settings?tab=shortcuts");
+                  }}
+                >
+                  Keyboard Shortcuts
+                </button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
       </div>
 

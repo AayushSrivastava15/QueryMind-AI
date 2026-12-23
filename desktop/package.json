@@ -1,6 +1,7 @@
 {
   "name": "querymind-desktop",
   "version": "0.1.0",
+  "author": "QueryMind AI",
   "description": "QueryMind AI Windows & macOS Desktop Application (Electron)",
   "main": "main.cjs",
   "private": true,

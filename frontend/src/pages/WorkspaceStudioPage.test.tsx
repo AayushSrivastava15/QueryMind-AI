@@ -34,6 +34,7 @@ vi.mock("../services/studioApi", () => ({
   rotateByokKey: vi.fn(),
   revokeByokKey: vi.fn(),
   fetchByokKeyHistory: vi.fn(),
+  discoverLocalAiRuntimes: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("../services/streamingApi", () => ({

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -55,11 +55,11 @@ function PageTransition({ children }: { children: ReactNode }) {
 
   return (
     <motion.div
-      className="h-full"
-      initial={{ opacity: 0, y: 8 }}
+      className="h-full will-change-[opacity,transform]"
+      initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
+      exit={{ opacity: 0, y: -3 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.div>
@@ -81,6 +81,32 @@ function RootEntry() {
 
 export function AppRoutes() {
   const location = useLocation();
+
+  // Warm lazy workspace/auth chunks on idle so Desktop & Web route transitions never flash skeletons
+  useEffect(() => {
+    const warm = () => {
+      void import("../pages/LoginPage");
+      void import("../pages/WorkspacesPage");
+      void import("../pages/WorkspaceStudioPage");
+      void import("../pages/SettingsPage");
+    };
+    const isDesktop = Boolean(getDesktopBridge());
+    if (isDesktop) {
+      warm();
+      return;
+    }
+    const id =
+      typeof window.requestIdleCallback === "function"
+        ? window.requestIdleCallback(warm, { timeout: 1500 })
+        : window.setTimeout(warm, 900);
+    return () => {
+      if (typeof window.cancelIdleCallback === "function" && typeof id === "number") {
+        window.cancelIdleCallback(id);
+      } else {
+        window.clearTimeout(id as number);
+      }
+    };
+  }, []);
 
   return (
     <Suspense fallback={<RouteFallback />}>

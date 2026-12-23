@@ -50,6 +50,10 @@ function formatAuthError(err: unknown): string {
         return "Password must be at least 6 characters.";
       case "auth/popup-closed-by-user":
         return "Sign-in popup was closed before completing.";
+      case "auth/popup-blocked":
+        return "Sign-in popup was blocked. Allow popups or sign in with email & password.";
+      case "auth/unauthorized-domain":
+        return "This local origin is not listed in Firebase Authorized Domains. Add localhost or use Local Mode.";
       case "auth/too-many-requests":
         return "Too many attempts. Please wait a moment and try again.";
       default:

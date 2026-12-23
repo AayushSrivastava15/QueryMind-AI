@@ -81,6 +81,7 @@ import {
   TabsTrigger,
 } from "../components/ui/tabs";
 import { SqlEditor } from "../components/visualizations/SqlEditor";
+import { evaluateLocalModelHealth } from "../lib/localAiHealth";
 import { useAuth } from "../features/auth/AuthContext";
 import { ApiClientError } from "../services/apiClient";
 import {
@@ -94,6 +95,7 @@ import {
   decideApproval,
   deleteConnection,
   deleteQuerySession,
+  discoverLocalAiRuntimes,
   downloadExportedResults,
   executeApprovedSql,
   fetchBufferedResultPage,
@@ -119,6 +121,7 @@ import type {
   DatabaseEngine,
   ExecutionResponse,
   GeneratedQueryDto,
+  LocalRuntimeStatus,
   OracleServiceMode,
   PagedResultResponse,
   QuerySessionDto,
@@ -288,6 +291,44 @@ export function WorkspaceStudioPage() {
   const activeByokKey = useMemo(
     () => byokKeys.find((k) => k.status === "ACTIVE" && k.active) ?? null,
     [byokKeys],
+  );
+  const [localRuntimes, setLocalRuntimes] = useState<LocalRuntimeStatus[] | null>(null);
+  const [localRuntimeChecking, setLocalRuntimeChecking] = useState(false);
+
+  const probeActiveLocalRuntime = useCallback(async () => {
+    setLocalRuntimeChecking(true);
+    try {
+      const token = await getIdToken();
+      const found = await discoverLocalAiRuntimes(token);
+      setLocalRuntimes(found);
+    } catch {
+      setLocalRuntimes([]);
+    } finally {
+      setLocalRuntimeChecking(false);
+    }
+  }, [getIdToken]);
+
+  useEffect(() => {
+    if (activeByokKey?.providerType !== "LOCAL_OPENAI") {
+      return;
+    }
+    void probeActiveLocalRuntime();
+    const intervalId = window.setInterval(() => {
+      void probeActiveLocalRuntime();
+    }, 15000);
+    const onFocus = () => {
+      void probeActiveLocalRuntime();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [activeByokKey?.id, activeByokKey?.providerType, activeByokKey?.modelName, byokOpen, probeActiveLocalRuntime]);
+
+  const activeLocalHealth = useMemo(
+    () => evaluateLocalModelHealth(activeByokKey, localRuntimes, localRuntimeChecking),
+    [activeByokKey, localRuntimes, localRuntimeChecking],
   );
 
   // New / Edit / Preview connection modal state (Phase 3)
@@ -2063,14 +2104,45 @@ export function WorkspaceStudioPage() {
             </Button>
 
             <Button
-              variant="secondary"
+              variant={
+                activeLocalHealth.state === "offline" || activeLocalHealth.state === "model_missing"
+                  ? "outline"
+                  : "secondary"
+              }
               size="sm"
               onClick={() => setByokOpen(true)}
+              title={
+                activeLocalHealth.state === "offline"
+                  ? `${activeLocalHealth.runtimeName} is offline — click to re-check or switch AI model`
+                  : activeLocalHealth.state === "model_missing"
+                    ? `Model "${activeByokKey?.modelName}" is not installed in ${activeLocalHealth.runtimeName}`
+                    : activeByokKey
+                      ? `Active AI: ${activeByokKey.label}`
+                      : "Manage Workspace API Keys & Local AI"
+              }
             >
-              <KeyRound className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
-              <span className="hidden sm:inline">
+              {activeByokKey?.providerType === "LOCAL_OPENAI" ? (
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    activeLocalHealth.state === "online"
+                      ? "bg-[var(--qm-success)]"
+                      : activeLocalHealth.state === "checking"
+                        ? "animate-pulse bg-[var(--qm-accent)]"
+                        : "bg-[var(--qm-error)]"
+                  }`}
+                />
+              ) : (
+                <KeyRound className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+              )}
+              <span className="hidden max-w-[180px] truncate sm:inline">
                 {activeByokKey ? activeByokKey.label : "API Keys"}
               </span>
+              {activeLocalHealth.state === "offline" || activeLocalHealth.state === "model_missing" ? (
+                <span className="rounded bg-[var(--qm-error-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--qm-error)]">
+                  Offline
+                </span>
+              ) : null}
             </Button>
 
             <Button
@@ -2083,6 +2155,45 @@ export function WorkspaceStudioPage() {
             </Button>
           </div>
         </header>
+
+        {activeByokKey?.providerType === "LOCAL_OPENAI" &&
+        (activeLocalHealth.state === "offline" || activeLocalHealth.state === "model_missing") ? (
+          <div
+            role="status"
+            className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--qm-warning)]/45 bg-[var(--qm-warning-soft)] px-4 py-2 text-xs text-[var(--qm-text)]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-[var(--qm-warning)]" />
+              <span>
+                {activeLocalHealth.state === "model_missing"
+                  ? `${activeLocalHealth.runtimeName} is running, but model "${activeByokKey.modelName}" is not installed.`
+                  : `Local model "${activeByokKey.label}" is currently offline on this PC. Start ${activeLocalHealth.runtimeName} or switch AI provider before generating SQL.`}
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={localRuntimeChecking}
+                onClick={() => void probeActiveLocalRuntime()}
+                className="h-7 px-2.5 text-xs"
+              >
+                <RefreshCw className={`h-3 w-3 ${localRuntimeChecking ? "animate-spin" : ""}`} />
+                Re-check
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setByokOpen(true)}
+                className="h-7 px-2.5 text-xs"
+              >
+                Switch Model
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {incognitoMode ? (
           <div className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl items-center justify-between gap-3 rounded-lg border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] px-4 py-2 text-xs text-[var(--qm-warning)]">
