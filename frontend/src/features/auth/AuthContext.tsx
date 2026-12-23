@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "firebase/auth";
-import { getDesktopBridge, isFirebaseConfigured } from "../../config/env";
+import { DESKTOP_LOCAL_MODE_KEY, getDesktopBridge, isFirebaseConfigured } from "../../config/env";
 import { getFirebaseAuth } from "../../lib/firebase";
 import { ApiClientError } from "../../services/apiClient";
 import { fetchUserProfile } from "../../services/workspaceApi";
@@ -88,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const LOCAL_MODE_KEY = "qm-desktop-local-mode";
+  const LOCAL_MODE_KEY = DESKTOP_LOCAL_MODE_KEY;
 
   const continueInLocalMode = useCallback(async () => {
     const bridge = getDesktopBridge();
@@ -98,17 +98,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     setLoading(true);
     try {
-      const loaded = await fetchUserProfile(bridge.sessionToken);
-      setProfile(loaded);
-      setIsLocalSession(true);
+      // Enable local mode BEFORE fetching profile so getApiBaseUrl() targets the local H2 sidecar
       try {
         window.localStorage.setItem(LOCAL_MODE_KEY, "true");
       } catch {
         // ignore storage errors
       }
+      const loaded = await fetchUserProfile(bridge.sessionToken);
+      setProfile(loaded);
+      setIsLocalSession(true);
     } catch (err) {
       setIsLocalSession(false);
       setProfile(null);
+      try {
+        window.localStorage.removeItem(LOCAL_MODE_KEY);
+      } catch {
+        // ignore storage errors
+      }
       const msg = formatAuthError(err);
       setAuthError(msg);
       throw new Error(msg);

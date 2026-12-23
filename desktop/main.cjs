@@ -166,22 +166,26 @@ function resolveBundledPaths() {
   };
 }
 
-function readBundledFirebaseProjectId(configPath) {
-  if (process.env.FIREBASE_PROJECT_ID) {
-    return process.env.FIREBASE_PROJECT_ID.trim();
-  }
+function readBundledDesktopConfig(configPath) {
+  let firebaseProjectId = process.env.FIREBASE_PROJECT_ID ? process.env.FIREBASE_PROJECT_ID.trim() : "";
+  let cloudApiBaseUrl = process.env.QUERYMIND_CLOUD_API_BASE_URL
+    ? process.env.QUERYMIND_CLOUD_API_BASE_URL.trim()
+    : "";
   try {
     if (configPath && fs.existsSync(configPath)) {
       const raw = fs.readFileSync(configPath, "utf8").replace(/^\uFEFF/, "");
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.firebaseProjectId === "string") {
-        return parsed.firebaseProjectId.trim();
+      if (!firebaseProjectId && parsed && typeof parsed.firebaseProjectId === "string") {
+        firebaseProjectId = parsed.firebaseProjectId.trim();
+      }
+      if (!cloudApiBaseUrl && parsed && typeof parsed.cloudApiBaseUrl === "string") {
+        cloudApiBaseUrl = parsed.cloudApiBaseUrl.trim();
       }
     }
   } catch {
     // ignore missing or unreadable optional config
   }
-  return "";
+  return { firebaseProjectId, cloudApiBaseUrl };
 }
 
 function readJsonBody(req, maxBytes = 16384) {
@@ -341,7 +345,7 @@ async function boot() {
   const uiPort = await findFreePort();
   activeUiPort = uiPort;
   const javaExecutable = fs.existsSync(paths.javaBin) ? paths.javaBin : "java";
-  const firebaseProjectId = readBundledFirebaseProjectId(paths.desktopConfigFile);
+  const { firebaseProjectId, cloudApiBaseUrl } = readBundledDesktopConfig(paths.desktopConfigFile);
 
   staticServer = await startStaticFrontendServer(paths.frontendDir, uiPort);
 
@@ -377,6 +381,7 @@ async function boot() {
   }
 
   process.env.QM_API_BASE_URL = `http://127.0.0.1:${backendPort}/api/v1`;
+  process.env.QM_CLOUD_API_BASE_URL = cloudApiBaseUrl;
   process.env.QM_SESSION_TOKEN = sessionToken;
 
   mainWindow = new BrowserWindow({

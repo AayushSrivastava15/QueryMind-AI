@@ -1,11 +1,13 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const apiBaseUrl = process.env.QM_API_BASE_URL || "http://127.0.0.1:18080/api/v1";
+const cloudApiBaseUrl = process.env.QM_CLOUD_API_BASE_URL || "";
 const sessionToken = process.env.QM_SESSION_TOKEN || "";
 
 contextBridge.exposeInMainWorld("querymindDesktop", {
   isDesktop: true,
   apiBaseUrl,
+  cloudApiBaseUrl,
   sessionToken,
   platform: process.platform,
   setTitleBarTheme: (theme) => {
