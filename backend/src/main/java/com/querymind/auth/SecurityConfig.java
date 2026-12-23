@@ -22,8 +22,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Stateless Spring Security configuration enforcing fail-closed Firebase
- * authentication.
+ * Stateless Spring Security configuration enforcing fail-closed Firebase authentication.
  */
 @Configuration
 @EnableWebSecurity
