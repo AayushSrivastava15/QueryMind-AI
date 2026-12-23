@@ -3323,7 +3323,8 @@ export function WorkspaceStudioPage() {
               : "Structured discrete connection fields only. Passwords are encrypted with workspace-bound AES-256-GCM AAD."
           }
         >
-          <form onSubmit={handleSaveConnection} className="space-y-3.5">
+          <form onSubmit={handleSaveConnection} className="flex min-h-[540px] flex-col justify-between gap-3.5">
+            <div className="space-y-3.5">
             {connFormError ? (
               <div
                 role="alert"
@@ -3581,12 +3582,14 @@ export function WorkspaceStudioPage() {
                   );
                 })}
               </div>
-              <p className="mt-1 text-xs text-[var(--qm-text-muted)]">
+              <p className="mt-1 min-h-4 text-xs text-[var(--qm-text-muted)]">
                 {connSslMode === "DISABLE"
-                  ? "Plain TCP — standard for local and private-LAN databases (e.g. Oracle port 1521)."
+                  ? "Plain TCP — for local or private-LAN databases."
                   : connSslMode === "REQUIRE"
-                    ? "Encrypted TLS — use port 2484 for Oracle TCPS or managed cloud databases."
-                    : "Encrypted TLS with strict certificate verification (recommended for production)."}
+                    ? connEngine === "ORACLE"
+                      ? "Encrypted TLS — typically port 2484 for Oracle TCPS."
+                      : "Encrypted TLS for managed or remote PostgreSQL."
+                    : "Encrypted TLS with strict certificate verification."}
               </p>
 
               {(() => {
@@ -3679,7 +3682,10 @@ export function WorkspaceStudioPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            </div>
+
+            <div className="space-y-2 pt-2">
+            <div className="flex items-center justify-between">
               {!editingConn ? (
                 <Button
                   type="button"
@@ -3727,14 +3733,17 @@ export function WorkspaceStudioPage() {
               </div>
             </div>
             {!editingConn && !connectionVerified ? (
-              <p className="text-right text-xs text-[var(--qm-text-muted)]">
+              <p className="min-h-4 text-right text-xs text-[var(--qm-text-muted)]">
                 Run{" "}
                 <span className="font-medium text-[var(--qm-text)]">
                   Test Connection
                 </span>{" "}
                 successfully to enable saving.
               </p>
-            ) : null}
+            ) : (
+              <div className="min-h-4" aria-hidden="true" />
+            )}
+            </div>
           </form>
         </DialogContent>
       </Dialog>
