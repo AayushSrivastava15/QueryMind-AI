@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -11,6 +11,8 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Code2,
+  Columns2,
   CornerDownLeft,
   Database,
   Download,
@@ -46,7 +48,15 @@ import { StreamingMarkdown } from "../components/ai/StreamingMarkdown";
 import { CommandPalette, isMacPlatform } from "../components/app/CommandPalette";
 import { UserProfileMenu } from "../components/app/UserProfileMenu";
 import { QueryMindLogo } from "../components/brand/QueryMindLogo";
+import { ResizableSplitter } from "../components/sql-workspace/ResizableSplitter";
 import { ByokVaultDialog } from "../components/studio/ByokVaultDialog";
+import { useSqlWorkspaceState } from "../features/sql-workspace/useSqlWorkspaceState";
+
+const SqlWorkspacePanel = lazy(() =>
+  import("../components/sql-workspace/SqlWorkspacePanel").then((m) => ({
+    default: m.SqlWorkspacePanel,
+  })),
+);
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent } from "../components/ui/dialog";
@@ -192,6 +202,31 @@ export function WorkspaceStudioPage() {
   const [resultSorts, setResultSorts] = useState<Record<string, { col: string; dir: "asc" | "desc" }>>({});
   const [resultLoading, setResultLoading] = useState<Record<string, boolean>>({});
   const [collapsedResults, setCollapsedResults] = useState<Record<string, boolean>>({});
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [sqlReplaceConfirm, setSqlReplaceConfirm] = useState<{ sql: string; connectionId: string | null } | null>(null);
+  const sqlWs = useSqlWorkspaceState(workspaceId, activeConnectionId);
+
+  // Keyboard shortcuts for switching AI Chat / Split / SQL Workspace modes
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.shiftKey && event.key.toLowerCase() === "e") {
+        event.preventDefault();
+        sqlWs.toggleSqlWorkspace();
+      } else if (event.altKey && event.key === "1") {
+        event.preventDefault();
+        sqlWs.setLayoutMode("chat");
+      } else if (event.altKey && event.key === "2") {
+        event.preventDefault();
+        sqlWs.setLayoutMode("split");
+      } else if (event.altKey && event.key === "3") {
+        event.preventDefault();
+        sqlWs.setLayoutMode("sql");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sqlWs]);
   const [confirmWriteTurn, setConfirmWriteTurn] = useState<{
     turn: GeneratedQueryDto;
     sql: string;
@@ -1690,6 +1725,40 @@ export function WorkspaceStudioPage() {
             </button>
 
 
+            <div
+              role="group"
+              aria-label="Workspace layout mode"
+              className="inline-flex shrink-0 items-center rounded-lg border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] p-0.5"
+            >
+              {(
+                [
+                  { id: "chat", label: "Chat", icon: MessageSquare, title: `AI Chat Only (${modKey}+Alt+1)` },
+                  { id: "split", label: "Split", icon: Columns2, title: `Split View (${modKey}+Alt+2)` },
+                  { id: "sql", label: "SQL", icon: Code2, title: `SQL Workspace (${modKey}+Alt+3)` },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = sqlWs.layoutMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => sqlWs.setLayoutMode(item.id)}
+                    aria-pressed={active}
+                    title={item.title}
+                    className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
+                        : "text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)]"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden lg:inline">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <Button
               variant={incognitoMode ? "outline" : "secondary"}
               size="sm"
@@ -1818,6 +1887,23 @@ export function WorkspaceStudioPage() {
         ) : null}
 
         {/* Scrollable central AI + SQL workspace (full-height behind floating composer) */}
+        <div
+          ref={splitContainerRef}
+          className={`relative flex min-h-0 flex-1 overflow-hidden ${
+            sqlWs.dockPosition === "bottom" ? "flex-col" : "flex-col lg:flex-row"
+          }`}
+        >
+        {/* Independent AI Chat Pane — hidden via CSS to preserve all messages, streams & scroll */}
+        <div
+          className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${
+            sqlWs.layoutMode === "sql" ? "hidden" : "flex-1"
+          }`}
+          style={
+            sqlWs.layoutMode === "split"
+              ? { flex: `0 0 ${sqlWs.splitRatio}%` }
+              : undefined
+          }
+        >
         <main
           ref={scrollContainerRef}
           onScroll={handleChatScroll}
@@ -2020,7 +2106,37 @@ export function WorkspaceStudioPage() {
                                     sql={displaySql}
                                     dialectLabel={activeConnection.engine}
                                   />
-                                  <div className="flex justify-end">
+                                  <div className="flex flex-wrap items-center justify-end gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        sqlWs.openSqlInWorkspace(displaySql, "new_tab", {
+                                          title: turn.promptText.slice(0, 32),
+                                          connectionId: activeConnection.id,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--qm-text-secondary)] hover:text-[var(--qm-accent)] cursor-pointer"
+                                    >
+                                      <Code2 className="h-3 w-3" />
+                                      Open in New SQL Tab
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const isDirty = sqlWs.activeTab.sql !== sqlWs.activeTab.savedSql && sqlWs.activeTab.sql.trim() !== "";
+                                        if (isDirty) {
+                                          setSqlReplaceConfirm({ sql: displaySql, connectionId: activeConnection.id });
+                                        } else {
+                                          sqlWs.openSqlInWorkspace(displaySql, "replace", {
+                                            connectionId: activeConnection.id,
+                                          });
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--qm-text-secondary)] hover:text-[var(--qm-accent)] cursor-pointer"
+                                    >
+                                      <Columns2 className="h-3 w-3" />
+                                      Send to Active Tab
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -2533,7 +2649,150 @@ export function WorkspaceStudioPage() {
             </div>
           </div>
         ) : null}
+        </div>
+
+        {/* Draggable Split Resizer */}
+        {sqlWs.layoutMode === "split" ? (
+          <ResizableSplitter
+            orientation={sqlWs.dockPosition === "bottom" ? "horizontal" : "vertical"}
+            ariaLabel="Resize AI Chat and SQL Workspace panels"
+            onDelta={(deltaPx) => {
+              const el = splitContainerRef.current;
+              if (!el) return;
+              const size = sqlWs.dockPosition === "bottom" ? el.clientHeight : el.clientWidth;
+              if (size <= 0) return;
+              const next = Math.min(80, Math.max(20, sqlWs.splitRatio + (deltaPx / size) * 100));
+              sqlWs.setSplitRatio(next);
+            }}
+            onReset={sqlWs.resetSplitRatio}
+          />
+        ) : null}
+
+        {/* Independent Dockable SQL Workspace Pane — hidden via CSS to preserve tabs, edits & results */}
+        <div
+          className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-[var(--qm-border)] ${
+            sqlWs.layoutMode === "chat" ? "hidden" : ""
+          }`}
+        >
+          <Suspense
+            fallback={
+              <div className="flex h-full flex-col gap-3 p-4">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-48 w-full" />
+                <Skeleton className="flex-1 w-full" />
+              </div>
+            }
+          >
+            <SqlWorkspacePanel
+              workspaceId={workspaceId}
+              connections={connections}
+              defaultConnection={activeConnection}
+              schema={schema}
+              getIdToken={getIdToken}
+              tabs={sqlWs.tabs}
+              activeTab={sqlWs.activeTab}
+              activeTabId={sqlWs.activeTabId}
+              history={sqlWs.history}
+              dockPosition={sqlWs.dockPosition}
+              isMaximized={sqlWs.layoutMode === "sql"}
+              editorResultsRatio={sqlWs.editorResultsRatio}
+              drawerCollapsed={sqlWs.drawerCollapsed}
+              onSelectTab={sqlWs.setActiveTabId}
+              onCreateTab={sqlWs.createTab}
+              onCloseTab={sqlWs.closeTab}
+              onRenameTab={sqlWs.renameTab}
+              onUpdateTabSql={sqlWs.updateTabSql}
+              onUpdateTabConnection={sqlWs.updateTabConnection}
+              onSetDrawerTab={sqlWs.setTabDrawerTab}
+              onSetGovernance={sqlWs.setTabGovernance}
+              onSetExecution={sqlWs.setTabExecution}
+              onSetResultPage={sqlWs.setTabResultPage}
+              onPushMessage={sqlWs.pushTabMessage}
+              onRecordHistory={sqlWs.recordHistory}
+              onToggleDockPosition={() =>
+                sqlWs.setDockPosition((prev) => (prev === "right" ? "bottom" : "right"))
+              }
+              onToggleMaximize={sqlWs.toggleMaximizeSql}
+              onHidePanel={() => sqlWs.setLayoutMode("chat")}
+              onChangeEditorResultsRatio={sqlWs.setEditorResultsRatio}
+              onResetEditorResultsRatio={sqlWs.resetEditorResultsRatio}
+              onToggleDrawerCollapsed={() => sqlWs.setDrawerCollapsed((prev) => !prev)}
+              onAskAiAboutSql={(prompt) => {
+                if (sqlWs.layoutMode === "sql") {
+                  sqlWs.setLayoutMode("split");
+                }
+                setPromptInput(prompt);
+                window.requestAnimationFrame(() => promptInputRef.current?.focus());
+              }}
+            />
+          </Suspense>
+        </div>
+        </div>
       </div>
+
+      {/* Confirm Replacing Unsaved SQL in Active Tab */}
+      <Dialog
+        open={sqlReplaceConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setSqlReplaceConfirm(null);
+        }}
+      >
+        <DialogContent
+          title="Unsaved SQL in Active Tab"
+          description={`"${sqlWs.activeTab.title}" has unsaved edits. Would you like to open the AI SQL in a new tab, append it, or replace your current edits?`}
+        >
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSqlReplaceConfirm(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (sqlReplaceConfirm) {
+                  sqlWs.openSqlInWorkspace(sqlReplaceConfirm.sql, "append", {
+                    connectionId: sqlReplaceConfirm.connectionId,
+                  });
+                }
+                setSqlReplaceConfirm(null);
+              }}
+            >
+              Append
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                if (sqlReplaceConfirm) {
+                  sqlWs.openSqlInWorkspace(sqlReplaceConfirm.sql, "new_tab", {
+                    connectionId: sqlReplaceConfirm.connectionId,
+                  });
+                }
+                setSqlReplaceConfirm(null);
+              }}
+            >
+              New Tab (Safe)
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                if (sqlReplaceConfirm) {
+                  sqlWs.openSqlInWorkspace(sqlReplaceConfirm.sql, "replace", {
+                    connectionId: sqlReplaceConfirm.connectionId,
+                  });
+                }
+                setSqlReplaceConfirm(null);
+              }}
+            >
+              Replace
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Global Command Palette (Ctrl+K / Cmd+K) */}
       <CommandPalette
