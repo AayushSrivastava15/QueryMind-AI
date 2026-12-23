@@ -13,4 +13,16 @@ contextBridge.exposeInMainWorld("querymindDesktop", {
       ipcRenderer.send("qm:set-titlebar-theme", theme);
     }
   },
+  startExternalAuth: (mode) => ipcRenderer.invoke("qm:start-external-auth", mode),
+  cancelExternalAuth: () => ipcRenderer.invoke("qm:cancel-external-auth"),
+  onExternalAuthResult: (callback) => {
+    if (typeof callback !== "function") return () => undefined;
+    const listener = (_event, payload) => {
+      callback(payload);
+    };
+    ipcRenderer.on("qm:external-auth-result", listener);
+    return () => {
+      ipcRenderer.removeListener("qm:external-auth-result", listener);
+    };
+  },
 });

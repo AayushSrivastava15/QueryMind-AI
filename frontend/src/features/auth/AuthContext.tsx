@@ -27,6 +27,16 @@ export interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleCredential: (
+    googleIdToken: string | null,
+    googleAccessToken: string | null,
+  ) => Promise<void>;
+  authenticateGoogleForDesktopCallback: () => Promise<{
+    googleIdToken: string | null;
+    googleAccessToken: string | null;
+    email: string | null;
+    displayName: string | null;
+  }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -203,6 +213,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return auth;
   };
 
+  const clearLocalModeFlag = () => {
+    setIsLocalSession(false);
+    try {
+      window.localStorage.removeItem(LOCAL_MODE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     setAuthError(null);
     try {
@@ -211,6 +230,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         import("firebase/auth"),
       ]);
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      clearLocalModeFlag();
     } catch (err) {
       const msg = formatAuthError(err);
       setAuthError(msg);
@@ -226,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         import("firebase/auth"),
       ]);
       await createUserWithEmailAndPassword(auth, email.trim(), password);
+      clearLocalModeFlag();
     } catch (err) {
       const msg = formatAuthError(err);
       setAuthError(msg);
@@ -241,11 +262,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         import("firebase/auth"),
       ]);
       await signInWithPopup(auth, new GoogleAuthProvider());
+      clearLocalModeFlag();
     } catch (err) {
       const msg = formatAuthError(err);
       setAuthError(msg);
       throw new Error(msg);
     }
+  }, []);
+
+  const signInWithGoogleCredential = useCallback(
+    async (googleIdToken: string | null, googleAccessToken: string | null) => {
+      setAuthError(null);
+      try {
+        const [auth, { GoogleAuthProvider, signInWithCredential }] = await Promise.all([
+          requireAuthInstance(),
+          import("firebase/auth"),
+        ]);
+        const credential = GoogleAuthProvider.credential(googleIdToken, googleAccessToken);
+        await signInWithCredential(auth, credential);
+        clearLocalModeFlag();
+      } catch (err) {
+        const msg = formatAuthError(err);
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    [],
+  );
+
+  const authenticateGoogleForDesktopCallback = useCallback(async () => {
+    setAuthError(null);
+    const [auth, { GoogleAuthProvider, signInWithPopup, signOut: firebaseSignOut }] =
+      await Promise.all([requireAuthInstance(), import("firebase/auth")]);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const result = await signInWithPopup(auth, provider);
+    const cred = GoogleAuthProvider.credentialFromResult(result);
+    const payload = {
+      googleIdToken: cred?.idToken ?? null,
+      googleAccessToken: cred?.accessToken ?? null,
+      email: result.user.email,
+      displayName: result.user.displayName,
+    };
+    // Sign out the temporary localhost callback tab after extracting the OAuth tokens
+    await firebaseSignOut(auth).catch(() => undefined);
+    return payload;
   }, []);
 
   const signOut = useCallback(async () => {
@@ -289,6 +350,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
+      signInWithGoogleCredential,
+      authenticateGoogleForDesktopCallback,
       signOut,
       refreshProfile,
     }),
@@ -304,6 +367,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithEmail,
       signUpWithEmail,
       signInWithGoogle,
+      signInWithGoogleCredential,
+      authenticateGoogleForDesktopCallback,
       signOut,
       refreshProfile,
     ],

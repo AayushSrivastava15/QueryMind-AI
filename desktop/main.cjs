@@ -17,22 +17,67 @@ const MIME_TYPES = {
   ".ico": "image/x-icon",
 };
 
+const EXTERNAL_AUTH_CALLBACK_PATH = "/__qm_desktop_auth_callback";
+const EXTERNAL_AUTH_TTL_MS = 5 * 60 * 1000;
+const TITLEBAR_HEIGHT = 35; // 1px less than 36px (h-9) so the bottom 1px border stays continuous
+
 let backendProcess = null;
 let staticServer = null;
 let mainWindow = null;
+let activeUiPort = 0;
+let pendingBrowserAuth = null;
 
 // Ensure localhost resolves immediately to IPv4 loopback without IPv6 fallback lag
 app.commandLine.appendSwitch("host-resolver-rules", "MAP localhost 127.0.0.1");
 
+// Enforce single desktop instance on Windows/macOS so launching twice focuses existing window
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    focusMainWindow();
+  });
+}
+
 const TITLEBAR_COLORS = {
-  light: { color: "#dce3e7", symbolColor: "#263238" },
+  light: { color: "#dce3e7", symbolColor: "#1f2933" },
   dark: { color: "#111722", symbolColor: "#e8edf3" },
 };
+
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.show();
+  mainWindow.focus();
+}
 
 ipcMain.on("qm:set-titlebar-theme", (_event, theme) => {
   if (!mainWindow || mainWindow.isDestroyed() || process.platform !== "win32") return;
   const palette = TITLEBAR_COLORS[theme === "dark" ? "dark" : "light"];
-  mainWindow.setTitleBarOverlay({ ...palette, height: 36 });
+  mainWindow.setTitleBarOverlay({ ...palette, height: TITLEBAR_HEIGHT });
+});
+
+ipcMain.handle("qm:start-external-auth", async (_event, mode) => {
+  if (!activeUiPort) {
+    throw new Error("Local desktop UI server is not ready.");
+  }
+  const safeMode = mode === "signup" ? "signup" : "signin";
+  const nonce = crypto.randomBytes(32).toString("hex");
+  pendingBrowserAuth = {
+    nonce,
+    expiresAt: Date.now() + EXTERNAL_AUTH_TTL_MS,
+  };
+  const authUrl = `http://localhost:${activeUiPort}/login?desktop_browser_auth=1&mode=${safeMode}&nonce=${nonce}`;
+  await shell.openExternal(authUrl);
+  return { authUrl };
+});
+
+ipcMain.handle("qm:cancel-external-auth", () => {
+  pendingBrowserAuth = null;
+  return { ok: true };
 });
 
 function findFreePort() {
@@ -119,10 +164,110 @@ function resolveBundledPaths() {
   };
 }
 
+function readJsonBody(req, maxBytes = 16384) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve(JSON.parse(raw));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function handleExternalAuthCallback(req, res, port) {
+  const allowedOrigins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+  const origin = req.headers.origin || "";
+  if (origin && !allowedOrigins.has(origin)) {
+    res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: false, error: "Forbidden origin" }));
+    return;
+  }
+
+  readJsonBody(req)
+    .then((payload) => {
+      if (
+        !pendingBrowserAuth ||
+        typeof payload?.nonce !== "string" ||
+        payload.nonce !== pendingBrowserAuth.nonce ||
+        Date.now() > pendingBrowserAuth.expiresAt
+      ) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: "Sign-in session expired or invalid. Please start sign-in again from QueryMind Desktop." }));
+        return;
+      }
+
+      const status = payload.status;
+      if (status === "success") {
+        if (!payload.googleIdToken && !payload.googleAccessToken) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Missing OAuth credential token." }));
+          return;
+        }
+        pendingBrowserAuth = null;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("qm:external-auth-result", {
+            status: "success",
+            googleIdToken: typeof payload.googleIdToken === "string" ? payload.googleIdToken : null,
+            googleAccessToken:
+              typeof payload.googleAccessToken === "string" ? payload.googleAccessToken : null,
+            email: typeof payload.email === "string" ? payload.email : null,
+            displayName: typeof payload.displayName === "string" ? payload.displayName : null,
+          });
+          focusMainWindow();
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
+      if (status === "cancelled") {
+        pendingBrowserAuth = null;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("qm:external-auth-result", {
+            status: "cancelled",
+            message: "Browser sign-in was cancelled.",
+          });
+          focusMainWindow();
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Unsupported callback status." }));
+    })
+    .catch(() => {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid callback payload." }));
+    });
+}
+
 function startStaticFrontendServer(frontendDir, port) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const reqPath = (req.url || "/").split("?")[0];
+
+      if (req.method === "POST" && reqPath === EXTERNAL_AUTH_CALLBACK_PATH) {
+        handleExternalAuthCallback(req, res, port);
+        return;
+      }
+
       const safeRel = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, "");
       let filePath = path.join(frontendDir, safeRel === "/" ? "index.html" : safeRel);
 
@@ -150,27 +295,6 @@ function stopSidecars() {
   }
 }
 
-function isTrustedAuthPopupUrl(rawUrl) {
-  if (!rawUrl || rawUrl === "about:blank") {
-    // Firebase JS SDK opens about:blank synchronously before navigating to the OAuth handler
-    return true;
-  }
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.toLowerCase();
-    return (
-      host === "accounts.google.com" ||
-      host.endsWith(".google.com") ||
-      host.endsWith(".googleapis.com") ||
-      host.endsWith(".firebaseapp.com") ||
-      host.endsWith(".web.app")
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function boot() {
   const paths = resolveBundledPaths();
   if (!fs.existsSync(paths.backendJar)) {
@@ -195,6 +319,7 @@ async function boot() {
   const sessionToken = crypto.randomBytes(32).toString("hex");
   const backendPort = await findFreePort();
   const uiPort = await findFreePort();
+  activeUiPort = uiPort;
   const javaExecutable = fs.existsSync(paths.javaBin) ? paths.javaBin : "java";
 
   staticServer = await startStaticFrontendServer(paths.frontendDir, uiPort);
@@ -245,21 +370,25 @@ async function boot() {
     titleBarStyle: "hidden",
     titleBarOverlay:
       process.platform === "win32"
-        ? { ...TITLEBAR_COLORS.dark, height: 36 }
+        ? { ...TITLEBAR_COLORS.dark, height: TITLEBAR_HEIGHT }
         : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
     },
   });
 
-  mainWindow.once("ready-to-show", () => {
+  mainWindow.webContents.on("did-finish-load", () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.show();
-      mainWindow.focus();
+      mainWindow.webContents.setZoomFactor(1.0);
     }
+  });
+
+  mainWindow.once("ready-to-show", () => {
+    focusMainWindow();
   });
 
   mainWindow.on("closed", () => {
@@ -280,29 +409,8 @@ async function boot() {
     }
   });
 
-  // Allow Firebase/Google OAuth sign-in popups as child windows; route external https links to OS browser
+  // Route any external https links directly to the user's default system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isTrustedAuthPopupUrl(url)) {
-      return {
-        action: "allow",
-        overrideBrowserWindowOptions: {
-          width: 520,
-          height: 680,
-          parent: mainWindow || undefined,
-          modal: false,
-          autoHideMenuBar: true,
-          backgroundColor: "#0b0f16",
-          title: "Sign in — QueryMind AI",
-          icon: path.join(__dirname, "icon.png"),
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
-        },
-      };
-    }
-
     try {
       const parsed = new URL(url);
       if (parsed.protocol === "https:") {
@@ -317,9 +425,11 @@ async function boot() {
   await mainWindow.loadURL(`http://localhost:${uiPort}/`);
 }
 
-app.whenReady().then(() => {
-  void boot();
-});
+if (gotSingleInstanceLock) {
+  app.whenReady().then(() => {
+    void boot();
+  });
+}
 
 app.on("before-quit", stopSidecars);
 app.on("window-all-closed", () => {

@@ -53,13 +53,15 @@ function PageTransition({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
+  // Opacity-only crossfade avoids promoting the full viewport into a transformed GPU
+  // bitmap layer, preserving crisp Windows DirectWrite ClearType subpixel text on 125%/150% DPI.
   return (
     <motion.div
-      className="h-full will-change-[opacity,transform]"
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -3 }}
-      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+      className="h-full"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.14, ease: "easeOut" }}
     >
       {children}
     </motion.div>

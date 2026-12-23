@@ -109,4 +109,113 @@ describe("LoginPage", () => {
     expect(await screen.findByText(/Verifying credentials/i)).toBeInTheDocument();
     resolveSignIn();
   });
+
+  it("redirects Google sign-in to system default browser on Windows Desktop and shows waiting & success messages", async () => {
+    const listenerBox: {
+      fn: ((payload: {
+        status: "success" | "cancelled" | "error";
+        googleIdToken?: string | null;
+        email?: string | null;
+      }) => void) | null;
+    } = { fn: null };
+
+    const startExternalAuth = vi.fn().mockResolvedValue({
+      authUrl: "http://localhost:59999/login?desktop_browser_auth=1&nonce=abc",
+    });
+    const signInWithGoogleCredential = vi.fn().mockResolvedValue(undefined);
+
+    window.querymindDesktop = {
+      isDesktop: true,
+      apiBaseUrl: "http://127.0.0.1:59998/api/v1",
+      sessionToken: "desktop-session",
+      platform: "win32",
+      startExternalAuth,
+      cancelExternalAuth: vi.fn().mockResolvedValue({ ok: true }),
+      onExternalAuthResult: (cb) => {
+        listenerBox.fn = cb;
+        return () => {
+          listenerBox.fn = null;
+        };
+      },
+    };
+
+    try {
+      mockUseAuth.mockReturnValue({
+        user: null,
+        loading: false,
+        isConfigured: true,
+        isDesktopLocalAvailable: true,
+        authError: null,
+        signInWithEmail: vi.fn(),
+        signUpWithEmail: vi.fn(),
+        signInWithGoogle: vi.fn(),
+        signInWithGoogleCredential,
+      });
+
+      render(
+        <MemoryRouter>
+          <LoginPage />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Continue with Google \(Browser\)/i }));
+
+      expect(await screen.findByText(/Complete sign-in in your browser/i)).toBeInTheDocument();
+      expect(startExternalAuth).toHaveBeenCalledWith("signin");
+
+      listenerBox.fn?.({
+        status: "success",
+        googleIdToken: "mock-google-id-token",
+        email: "alice@company.com",
+      });
+
+      await waitFor(() => {
+        expect(signInWithGoogleCredential).toHaveBeenCalledWith("mock-google-id-token", null);
+      });
+      expect(await screen.findByText(/Sign-in successful!/i)).toBeInTheDocument();
+      expect(screen.getByText(/alice@company\.com/i)).toBeInTheDocument();
+    } finally {
+      delete window.querymindDesktop;
+    }
+  });
+
+  it("renders system browser callback view and posts OAuth credentials back to Desktop", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const authenticateGoogleForDesktopCallback = vi.fn().mockResolvedValue({
+      googleIdToken: "id-tok-123",
+      googleAccessToken: "acc-tok-456",
+      email: "dev@querymind.ai",
+      displayName: "Dev User",
+    });
+
+    mockUseAuth.mockReturnValue({
+      user: null,
+      loading: false,
+      isConfigured: true,
+      authError: null,
+      signInWithEmail: vi.fn(),
+      signUpWithEmail: vi.fn(),
+      signInWithGoogle: vi.fn(),
+      authenticateGoogleForDesktopCallback,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/login?desktop_browser_auth=1&nonce=nonce-xyz"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Connect QueryMind AI Desktop/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
+
+    expect(await screen.findByText(/Sign-In Successful/i)).toBeInTheDocument();
+    expect(screen.getByText(/dev@querymind\.ai/i)).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/__qm_desktop_auth_callback",
+      expect.objectContaining({ method: "POST" }),
+    );
+    fetchSpy.mockRestore();
+  });
 });

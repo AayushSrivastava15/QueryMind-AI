@@ -14,10 +14,14 @@ type MenuId = "file" | "view" | "help" | null;
 export function DesktopTitleBar() {
   const bridge = getDesktopBridge();
   const navigate = useNavigate();
-  const { setPreference } = useTheme();
+  const { resolvedTheme, setPreference } = useTheme();
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const prefersReducedMotion = useReducedMotion();
   const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bridge?.setTitleBarTheme?.(resolvedTheme);
+  }, [bridge, resolvedTheme]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -47,7 +51,7 @@ export function DesktopTitleBar() {
   return (
     <div
       ref={barRef}
-      className="qm-drag relative z-50 flex h-9 w-full shrink-0 select-none items-center justify-between border-b border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-3 pr-36 text-xs text-[var(--qm-text-secondary)]"
+      className="qm-drag relative z-50 flex h-9 w-full shrink-0 select-none items-center justify-between border-b border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] pl-2.5 pr-[144px] text-xs text-[var(--qm-text-secondary)]"
     >
       <div className="qm-no-drag flex items-center gap-1">
         <div className="flex items-center gap-0.5 pr-1">
@@ -217,9 +221,15 @@ export function DesktopTitleBar() {
         </div>
       </div>
 
-      <span className="truncate text-[11px] font-medium text-[var(--qm-text-muted)]">
-        QueryMind AI
-      </span>
+      {/* Centered window title — never collides with left menus or right Windows caption buttons */}
+      <div className="pointer-events-none absolute inset-x-48 hidden items-center justify-center sm:flex">
+        <span className="truncate text-[11.5px] font-medium tracking-tight text-[var(--qm-text-muted)]">
+          QueryMind AI
+        </span>
+      </div>
+
+      {/* Right spacer ensuring flex children never enter the native Minimize/Maximize/Close overlay */}
+      <div aria-hidden="true" className="w-2 shrink-0" />
     </div>
   );
 }

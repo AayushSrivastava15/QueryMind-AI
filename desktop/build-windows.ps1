@@ -13,11 +13,13 @@ $ResBackend = Join-Path $ResourcesDir "backend"
 Write-Host "==> 1/4 Building React frontend (dist)..." -ForegroundColor Cyan
 Push-Location $FrontendDir
 npm.cmd run build
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Frontend build failed with exit code $LASTEXITCODE" }
 Pop-Location
 
 Write-Host "==> 2/4 Building Spring Boot backend JAR..." -ForegroundColor Cyan
 Push-Location $BackendDir
 .\mvnw.cmd package -DskipTests -o
+if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Backend Maven package failed with exit code $LASTEXITCODE" }
 Pop-Location
 
 Write-Host "==> 3/4 Staging desktop resources..." -ForegroundColor Cyan
@@ -50,18 +52,25 @@ if (-not $SkipInstaller) {
     Get-Process "QueryMind AI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
     $OutDir = "dist"
-    $LockedFile = Join-Path $PSScriptRoot "dist\win-unpacked\icudtl.dat"
-    if (Test-Path $LockedFile) {
+    foreach ($Candidate in @("dist", "dist/release", "dist/release-next")) {
+        $LockedFile = Join-Path $PSScriptRoot "$Candidate\win-unpacked\icudtl.dat"
+        if (-not (Test-Path $LockedFile)) {
+            $OutDir = $Candidate
+            break
+        }
         try {
             $fs = [System.IO.File]::Open($LockedFile, 'Open', 'ReadWrite', 'None')
             $fs.Close()
+            $OutDir = $Candidate
+            break
         } catch {
-            Write-Warning "An elevated 'QueryMind AI.exe' instance is still open; outputting fresh build to desktop\dist\release\"
-            $OutDir = "dist/release"
+            Write-Warning "'$Candidate\win-unpacked\QueryMind AI.exe' is currently running; trying next output directory..."
+            $OutDir = "dist/release-$(Get-Date -Format 'HHmmss')"
         }
     }
 
     npx.cmd electron-builder --win nsis "--config.directories.output=$OutDir"
+    if ($LASTEXITCODE -ne 0) { Pop-Location; throw "electron-builder failed with exit code $LASTEXITCODE" }
     Pop-Location
     Write-Host "`nDone! Executable output: desktop\$OutDir\win-unpacked\QueryMind AI.exe" -ForegroundColor Green
 } else {
