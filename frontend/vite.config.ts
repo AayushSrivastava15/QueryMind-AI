@@ -8,23 +8,40 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        // Point to modular source entry so Rollup tree-shakes unused Three.js engines
+        // and splits Three.js cleanly below the 500 kB chunk threshold.
+        three: "three/src/Three.js",
+      },
+    },
     build: {
       rollupOptions: {
         output: {
-          manualChunks: {
-            "react-vendor": ["react", "react-dom", "react-router-dom"],
-            motion: ["motion"],
-            firebase: ["firebase/app", "firebase/auth"],
-            codemirror: [
-              "@codemirror/view",
-              "@codemirror/state",
-              "@codemirror/lang-sql",
-              "@codemirror/commands",
-              "@codemirror/autocomplete",
-              "@codemirror/language",
-              "@codemirror/search",
-              "@codemirror/lint",
-            ],
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return undefined;
+            if (id.includes("/react/") || id.includes("/react-dom/") || id.includes("/react-router")) {
+              return "react-vendor";
+            }
+            if (id.includes("/motion/") || id.includes("/framer-motion/")) {
+              return "motion";
+            }
+            if (id.includes("/firebase/") || id.includes("/@firebase/")) {
+              return "firebase";
+            }
+            if (id.includes("/@codemirror/") || id.includes("/@lezer/")) {
+              return "codemirror";
+            }
+            if (id.includes("/three/src/renderers/")) {
+              return "three-renderers";
+            }
+            if (id.includes("/three/")) {
+              return "three-core";
+            }
+            if (id.includes("/@react-three/") || id.includes("/three-stdlib/")) {
+              return "r3f-vendor";
+            }
+            return undefined;
           },
         },
       },

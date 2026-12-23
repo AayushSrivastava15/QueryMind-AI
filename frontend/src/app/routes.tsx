@@ -12,6 +12,12 @@ import { Navigate } from "react-router-dom";
 const LoginPage = lazy(() =>
   import("../pages/LoginPage").then((m) => ({ default: m.LoginPage })),
 );
+const DownloadsPage = lazy(() =>
+  import("../pages/DownloadsPage").then((m) => ({ default: m.DownloadsPage })),
+);
+const FeaturesPage = lazy(() =>
+  import("../pages/FeaturesPage").then((m) => ({ default: m.FeaturesPage })),
+);
 const WorkspacesPage = lazy(() =>
   import("../pages/WorkspacesPage").then((m) => ({ default: m.WorkspacesPage })),
 );
@@ -99,6 +105,22 @@ export function AppRoutes() {
             element={
               <PageTransition>
                 <LoginPage />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/downloads"
+            element={
+              <PageTransition>
+                <DownloadsPage />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/features"
+            element={
+              <PageTransition>
+                <FeaturesPage />
               </PageTransition>
             }
           />

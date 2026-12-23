@@ -1,33 +1,33 @@
-import { Footer } from "../components/layout/Footer";
-import { Navbar } from "../components/layout/Navbar";
-import { DatabaseStrip } from "../components/sections/DatabaseStrip";
-import { DeveloperSection } from "../components/sections/DeveloperSection";
-import { Features } from "../components/sections/Features";
-import { FinalCTA } from "../components/sections/FinalCTA";
-import { Hero } from "../components/sections/Hero";
-import { HowItWorks } from "../components/sections/HowItWorks";
-import { InteractiveDemo } from "../components/sections/InteractiveDemo";
-import { ProblemSolution } from "../components/sections/ProblemSolution";
-import { Security } from "../components/sections/Security";
+import { FinalCtaSection } from "../components/downloads/FinalCtaSection";
+import { CoreFeaturesBento } from "../components/features/CoreFeaturesBento";
+import { LandingFooter } from "../components/footer/LandingFooter";
+import { LandingHero } from "../components/hero/LandingHero";
+import { IntegrationsSection } from "../components/integrations/IntegrationsSection";
+import { LandingNavbar } from "../components/navigation/LandingNavbar";
+import { PlatformsSection } from "../components/platforms/PlatformsSection";
+import { WebVsDesktopSection } from "../components/platforms/WebVsDesktopSection";
+import { SecurityArchitectureSection } from "../components/security/SecurityArchitectureSection";
+import { NaturalLanguageDemo } from "../components/showcase/NaturalLanguageDemo";
+import { ProductShowcase } from "../components/showcase/ProductShowcase";
 import { TooltipProvider } from "../components/ui/tooltip";
 
 export function LandingPage() {
   return (
     <TooltipProvider>
-      <div id="top" className="min-h-screen bg-[#080B12] text-[#F5F7FF]">
-        <Navbar />
+      <div id="top" className="min-h-screen bg-[#050507] text-[#F5F3FF] selection:bg-[#8B5CF6]/35 selection:text-[#F5F3FF]">
+        <LandingNavbar />
         <main>
-          <Hero />
-          <DatabaseStrip />
-          <ProblemSolution />
-          <Features />
-          <HowItWorks />
-          <InteractiveDemo />
-          <Security />
-          <DeveloperSection />
-          <FinalCTA />
+          <LandingHero />
+          <PlatformsSection />
+          <ProductShowcase />
+          <NaturalLanguageDemo />
+          <IntegrationsSection />
+          <CoreFeaturesBento />
+          <SecurityArchitectureSection />
+          <WebVsDesktopSection />
+          <FinalCtaSection />
         </main>
-        <Footer />
+        <LandingFooter />
       </div>
     </TooltipProvider>
   );
