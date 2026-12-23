@@ -142,6 +142,7 @@ function resolveBundledPaths() {
     return {
       frontendDir: path.join(process.resourcesPath, "frontend"),
       backendJar: path.join(process.resourcesPath, "backend", "querymind-backend.jar"),
+      desktopConfigFile: path.join(process.resourcesPath, "backend", "desktop-config.json"),
       javaBin: path.join(
         process.resourcesPath,
         "backend",
@@ -160,8 +161,27 @@ function resolveBundledPaths() {
       "target",
       "querymind-backend-0.1.0-SNAPSHOT.jar",
     ),
+    desktopConfigFile: path.resolve(__dirname, "resources", "backend", "desktop-config.json"),
     javaBin: "java",
   };
+}
+
+function readBundledFirebaseProjectId(configPath) {
+  if (process.env.FIREBASE_PROJECT_ID) {
+    return process.env.FIREBASE_PROJECT_ID.trim();
+  }
+  try {
+    if (configPath && fs.existsSync(configPath)) {
+      const raw = fs.readFileSync(configPath, "utf8").replace(/^\uFEFF/, "");
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.firebaseProjectId === "string") {
+        return parsed.firebaseProjectId.trim();
+      }
+    }
+  } catch {
+    // ignore missing or unreadable optional config
+  }
+  return "";
 }
 
 function readJsonBody(req, maxBytes = 16384) {
@@ -321,6 +341,7 @@ async function boot() {
   const uiPort = await findFreePort();
   activeUiPort = uiPort;
   const javaExecutable = fs.existsSync(paths.javaBin) ? paths.javaBin : "java";
+  const firebaseProjectId = readBundledFirebaseProjectId(paths.desktopConfigFile);
 
   staticServer = await startStaticFrontendServer(paths.frontendDir, uiPort);
 
@@ -338,6 +359,7 @@ async function boot() {
         QUERYMIND_DESKTOP_DATA_DIR: dataDir.replace(/\\/g, "/"),
         QUERYMIND_MASTER_KEY_BASE64: masterKeyBase64,
         QUERYMIND_DESKTOP_SESSION_TOKEN: sessionToken,
+        FIREBASE_PROJECT_ID: firebaseProjectId,
         CORS_ALLOWED_ORIGINS: `http://localhost:${uiPort},http://127.0.0.1:${uiPort}`,
       },
       stdio: "ignore",

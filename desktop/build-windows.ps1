@@ -30,6 +30,18 @@ New-Item -ItemType Directory -Force -Path $ResFrontend, $ResBackend | Out-Null
 Copy-Item -Recurse -Force (Join-Path $FrontendDir "dist\*") $ResFrontend
 Copy-Item -Force (Join-Path $BackendDir "target\querymind-backend-0.1.0-SNAPSHOT.jar") (Join-Path $ResBackend "querymind-backend.jar")
 
+# Extract non-secret public Firebase Project ID from frontend/.env so Desktop can enforce JWT audience matching
+$FrontendEnvFile = Join-Path $FrontendDir ".env"
+$ResolvedFirebaseProjectId = $env:FIREBASE_PROJECT_ID
+if ((-not $ResolvedFirebaseProjectId) -and (Test-Path $FrontendEnvFile)) {
+    $MatchLine = Get-Content $FrontendEnvFile | Where-Object { $_ -match '^\s*VITE_FIREBASE_PROJECT_ID\s*=' } | Select-Object -First 1
+    if ($MatchLine) {
+        $ResolvedFirebaseProjectId = ($MatchLine -replace '^\s*VITE_FIREBASE_PROJECT_ID\s*=\s*', '').Trim('"', "'", ' ')
+    }
+}
+$DesktopCfg = @{ firebaseProjectId = ($ResolvedFirebaseProjectId -as [string]) } | ConvertTo-Json
+Set-Content -Path (Join-Path $ResBackend "desktop-config.json") -Value $DesktopCfg -Encoding UTF8
+
 # Optionally bundle a trimmed JDK 21 runtime using jlink so end users don't need Java installed
 $JlinkPath = (Get-Command jlink -ErrorAction SilentlyContinue).Source
 if ($JlinkPath) {
