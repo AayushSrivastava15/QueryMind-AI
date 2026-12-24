@@ -249,6 +249,7 @@ export function WorkspaceStudioPage() {
     Record<string, boolean>
   >({});
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [sqlReplaceConfirm, setSqlReplaceConfirm] = useState<{
     sql: string;
     connectionId: string | null;
@@ -2073,14 +2074,21 @@ export function WorkspaceStudioPage() {
                     onClick={() => sqlWs.setLayoutMode(item.id)}
                     aria-pressed={active}
                     title={item.title}
-                    className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors cursor-pointer ${
+                    className={`relative inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors cursor-pointer ${
                       active
-                        ? "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
+                        ? "text-[var(--qm-text)]"
                         : "text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)]"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span className="hidden lg:inline">{item.label}</span>
+                    {active ? (
+                      <motion.span
+                        layoutId="studio-layout-mode-pill"
+                        transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                        className="absolute inset-0 rounded-md bg-[var(--qm-surface-elevated)] shadow-[var(--qm-shadow-sm)]"
+                      />
+                    ) : null}
+                    <Icon className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10 hidden lg:inline">{item.label}</span>
                   </button>
                 );
               })}
@@ -2301,16 +2309,22 @@ export function WorkspaceStudioPage() {
               : "flex-col lg:flex-row"
           }`}
         >
-          {/* Independent AI Chat Pane — hidden via CSS to preserve all messages, streams & scroll */}
+          {/* Independent AI Chat Pane — smoothly collapsed via flex/opacity to preserve all messages, streams & scroll */}
           <div
-            className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${
-              sqlWs.layoutMode === "sql" ? "hidden" : "flex-1"
-            }`}
-            style={
-              sqlWs.layoutMode === "split"
-                ? { flex: `0 0 ${sqlWs.splitRatio}%` }
-                : undefined
-            }
+            aria-hidden={sqlWs.layoutMode === "sql" || undefined}
+            className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden motion-reduce:transition-none ${
+              isDraggingSplit
+                ? ""
+                : "transition-[flex-basis,flex-grow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            } ${sqlWs.layoutMode === "sql" ? "pointer-events-none opacity-0" : "opacity-100"}`}
+            style={{
+              flex:
+                sqlWs.layoutMode === "sql"
+                  ? "0 0 0%"
+                  : sqlWs.layoutMode === "split"
+                    ? `0 0 ${sqlWs.splitRatio}%`
+                    : "1 1 100%",
+            }}
           >
             <main
               ref={scrollContainerRef}
@@ -3265,14 +3279,26 @@ export function WorkspaceStudioPage() {
                 sqlWs.setSplitRatio(next);
               }}
               onReset={sqlWs.resetSplitRatio}
+              onDragStateChange={setIsDraggingSplit}
             />
           ) : null}
 
-          {/* Independent Dockable SQL Workspace Pane — hidden via CSS to preserve tabs, edits & results */}
+          {/* Independent Dockable SQL Workspace Pane — smoothly collapsed via flex/opacity to preserve tabs, edits & results */}
           <div
-            className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-[var(--qm-border)] ${
-              sqlWs.layoutMode === "chat" ? "hidden" : ""
-            }`}
+            aria-hidden={sqlWs.layoutMode === "chat" || undefined}
+            className={`flex min-h-0 min-w-0 flex-col overflow-hidden border-[var(--qm-border)] motion-reduce:transition-none ${
+              isDraggingSplit
+                ? ""
+                : "transition-[flex-basis,flex-grow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            } ${sqlWs.layoutMode === "chat" ? "pointer-events-none opacity-0" : "opacity-100"}`}
+            style={{
+              flex:
+                sqlWs.layoutMode === "chat"
+                  ? "0 0 0%"
+                  : sqlWs.layoutMode === "split"
+                    ? `1 1 ${100 - sqlWs.splitRatio}%`
+                    : "1 1 100%",
+            }}
           >
             <Suspense
               fallback={

@@ -6,6 +6,7 @@ export interface ResizableSplitterProps {
   ariaLabel: string;
   onDelta: (deltaPx: number) => void;
   onReset?: () => void;
+  onDragStateChange?: (dragging: boolean) => void;
   className?: string;
 }
 
@@ -18,6 +19,7 @@ export function ResizableSplitter({
   ariaLabel,
   onDelta,
   onReset,
+  onDragStateChange,
   className,
 }: ResizableSplitterProps) {
   const isVertical = orientation === "vertical";
@@ -28,8 +30,9 @@ export function ResizableSplitter({
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       lastPosRef.current = isVertical ? e.clientX : e.clientY;
+      onDragStateChange?.(true);
     },
-    [isVertical],
+    [isVertical, onDragStateChange],
   );
 
   const handlePointerMove = useCallback(
@@ -45,12 +48,16 @@ export function ResizableSplitter({
     [isVertical, onDelta],
   );
 
-  const handlePointerUp = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    lastPosRef.current = null;
-  }, []);
+  const handlePointerUp = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      lastPosRef.current = null;
+      onDragStateChange?.(false);
+    },
+    [onDragStateChange],
+  );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
