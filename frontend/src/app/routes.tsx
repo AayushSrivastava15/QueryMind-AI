@@ -42,7 +42,18 @@ const NotFoundPage = lazy(() =>
   })),
 );
 
-function RouteFallback() {
+const ORBITAL_DARK_PATHS = new Set(["/", "/downloads", "/features", "/login", "/register"]);
+
+function RouteFallback({ dark = false }: { dark?: boolean }) {
+  if (dark) {
+    return (
+      <div
+        className="min-h-screen bg-[#08090B]"
+        aria-label="Loading page..."
+        aria-busy="true"
+      />
+    );
+  }
   return <PageShellSkeleton label="Loading page..." />;
 }
 
@@ -96,15 +107,18 @@ function RootEntry() {
 
 export function AppRoutes() {
   const location = useLocation();
+  const isOrbitalDark = ORBITAL_DARK_PATHS.has(location.pathname);
   // Keep /login and /register mounted under one key so toggling tabs never flashes or remounts
   const routeKey =
     location.pathname === "/login" || location.pathname === "/register"
       ? "/auth"
       : location.pathname;
 
-  // Warm lazy workspace/auth chunks on idle so Desktop & Web route transitions never flash skeletons
+  // Warm lazy workspace/auth/public chunks on idle so route transitions never flash skeletons
   useEffect(() => {
     const warm = () => {
+      void import("../pages/DownloadsPage");
+      void import("../pages/FeaturesPage");
       void import("../pages/LoginPage");
       void import("../pages/WorkspacesPage");
       void import("../pages/WorkspaceStudioPage");
@@ -129,10 +143,11 @@ export function AppRoutes() {
   }, []);
 
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <NavigationProgressBar routeKey={routeKey} />
-      <AnimatePresence
-        mode="wait"
+    <div className={isOrbitalDark ? "min-h-full bg-[#08090B]" : "min-h-full bg-[var(--qm-bg)]"}>
+      <Suspense fallback={<RouteFallback dark={isOrbitalDark} />}>
+        <NavigationProgressBar routeKey={routeKey} />
+        <AnimatePresence
+          mode="wait"
         initial={false}
         onExitComplete={() => {
           const scrollContainer = document.querySelector("[data-app-scroll-container]");
@@ -236,6 +251,7 @@ export function AppRoutes() {
           </Route>
         </Routes>
       </AnimatePresence>
-    </Suspense>
+      </Suspense>
+    </div>
   );
 }

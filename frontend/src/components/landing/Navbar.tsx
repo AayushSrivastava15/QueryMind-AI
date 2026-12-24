@@ -142,9 +142,9 @@ export function Navbar() {
                 {link.label}
               </Link>
             ) : (
-              <a
+              <Link
                 key={link.label}
-                href={isHome ? link.hash : `/${link.hash}`}
+                to={isHome ? link.hash! : `/${link.hash}`}
                 onClick={(e) => handleSectionClick(e, link.hash!)}
                 className={sharedClass}
               >
@@ -156,7 +156,7 @@ export function Navbar() {
                   />
                 )}
                 {link.label}
-              </a>
+              </Link>
             );
           })}
         </div>
@@ -275,21 +275,24 @@ export function Navbar() {
                         </Link>
                       </motion.div>
                     ) : (
-                      <motion.a
+                      <motion.div
                         key={link.label}
-                        href={isHome ? link.hash : `/${link.hash}`}
-                        onClick={(e) => {
-                          setMenuOpen(false);
-                          handleSectionClick(e, link.hash!);
-                        }}
                         initial={{ opacity: 0, y: -6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.22, delay: 0.03 * idx, ease: EASE }}
-                        className="rounded-lg px-3 py-2.5 text-sm text-[#A0A4AA] transition-colors duration-200 hover:bg-white/[0.06] hover:text-[#F5F6F7]"
                       >
-                        {link.label}
-                      </motion.a>
+                        <Link
+                          to={isHome ? link.hash! : `/${link.hash}`}
+                          onClick={(e) => {
+                            setMenuOpen(false);
+                            handleSectionClick(e, link.hash!);
+                          }}
+                          className="block rounded-lg px-3 py-2.5 text-sm text-[#A0A4AA] transition-colors duration-200 hover:bg-white/[0.06] hover:text-[#F5F6F7]"
+                        >
+                          {link.label}
+                        </Link>
+                      </motion.div>
                     ),
                   )}
                 </div>
