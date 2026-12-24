@@ -1,0 +1,97 @@
+/* Orbital dark landing page styles — scoped cleanly so Light/Dark IDE themes stay intact */
+
+.qm-landing {
+  --bg-primary: #08090b;
+  --bg-secondary: #101216;
+  --bg-card: #14171b;
+  --bg-elevated: #1a1d22;
+  --text-primary: #f5f6f7;
+  --text-secondary: #a0a4aa;
+  --text-muted: #737982;
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --border-faint: rgba(255, 255, 255, 0.06);
+  --glow-silver: rgba(220, 230, 255, 0.18);
+  color-scheme: dark;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overflow-x: clip;
+}
+
+.qm-landing .surface-card {
+  background: linear-gradient(180deg, rgba(26, 29, 34, 0.52) 0%, rgba(20, 23, 27, 0.88) 100%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 42px -24px rgba(0, 0, 0, 0.85);
+}
+
+.qm-landing .glass-chip {
+  background: linear-gradient(155deg, rgba(26, 30, 38, 0.68) 0%, rgba(14, 16, 22, 0.82) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(226, 236, 255, 0.18), 0 22px 44px -20px rgba(0, 0, 0, 0.88);
+}
+
+.qm-landing .silver-hairline-top {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.qm-landing .section-container {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 1320px;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .qm-landing .section-container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .qm-landing .section-container {
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+  }
+}
+
+/* Subtle static starfield texture inspired by dark orbital reference */
+.qm-landing .starfield-layer {
+  background-image:
+    radial-gradient(1px 1px at 8% 14%, rgba(220, 230, 255, 0.45) 0%, transparent 100%),
+    radial-gradient(1px 1px at 18% 36%, rgba(255, 255, 255, 0.25) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 26% 18%, rgba(220, 230, 255, 0.35) 0%, transparent 100%),
+    radial-gradient(1px 1px at 38% 10%, rgba(255, 255, 255, 0.28) 0%, transparent 100%),
+    radial-gradient(1px 1px at 47% 28%, rgba(220, 230, 255, 0.22) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 62% 16%, rgba(255, 255, 255, 0.35) 0%, transparent 100%),
+    radial-gradient(1px 1px at 73% 30%, rgba(220, 230, 255, 0.26) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 84% 12%, rgba(255, 255, 255, 0.32) 0%, transparent 100%),
+    radial-gradient(1px 1px at 91% 38%, rgba(220, 230, 255, 0.25) 0%, transparent 100%),
+    radial-gradient(1px 1px at 12% 66%, rgba(255, 255, 255, 0.2) 0%, transparent 100%),
+    radial-gradient(1px 1px at 88% 72%, rgba(220, 230, 255, 0.22) 0%, transparent 100%),
+    radial-gradient(1px 1px at 79% 56%, rgba(255, 255, 255, 0.18) 0%, transparent 100%);
+}
+
+.qm-landing .no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.qm-landing .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qm-landing *,
+  .qm-landing *::before,
+  .qm-landing *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

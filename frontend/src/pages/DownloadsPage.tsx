@@ -24,9 +24,10 @@ import {
 import { useAuth } from "../features/auth/AuthContext";
 import { usePlatform } from "../hooks/usePlatform";
 import { useReleases } from "../hooks/useReleases";
-import { LandingFooter } from "../components/footer/LandingFooter";
-import { LandingNavbar } from "../components/navigation/LandingNavbar";
+import { Footer } from "../components/landing/Footer";
+import { Navbar } from "../components/landing/Navbar";
 import { Skeleton } from "../components/ui/skeleton";
+import "../styles/landing.css";
 
 function PlatformCardIcon({ id }: { id: PlatformId }) {
   if (id === "windows") return <Monitor className="h-5 w-5 text-[#A78BFA]" />;
@@ -51,10 +52,10 @@ export function DownloadsPage() {
   };
 
   return (
-    <div id="top" className="min-h-screen bg-[#050507] text-[#F5F3FF]">
-      <LandingNavbar />
+    <div id="top" className="qm-landing min-h-screen bg-[#08090B] text-[#F5F6F7]">
+      <Navbar />
 
-      <main className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <main className="mx-auto max-w-7xl px-4 pb-14 pt-24 sm:px-6 sm:pb-20 sm:pt-28 lg:px-8">
         {/* Header */}
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#252230] bg-[#111019] px-3.5 py-1 text-xs text-[#A78BFA]">
@@ -298,7 +299,7 @@ export function DownloadsPage() {
         ) : null}
       </main>
 
-      <LandingFooter />
+      <Footer />
     </div>
   );
 }
