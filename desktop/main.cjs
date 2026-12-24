@@ -12,6 +12,9 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
   ".json": "application/json; charset=utf-8",
   ".woff2": "font/woff2",
   ".ico": "image/x-icon",
@@ -412,6 +415,21 @@ async function boot() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.setZoomFactor(1.0);
     }
+  });
+
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+    if (errorCode === -3) return; // ignore aborted navigation
+    dialog.showErrorBox(
+      "QueryMind AI UI Load Error",
+      `Failed to load desktop interface (${errorCode}): ${errorDescription}\nURL: ${validatedURL}`,
+    );
+  });
+
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    dialog.showErrorBox(
+      "QueryMind AI Renderer Error",
+      `The desktop window stopped unexpectedly (reason: ${details.reason}).`,
+    );
   });
 
   mainWindow.once("ready-to-show", () => {

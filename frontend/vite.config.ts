@@ -19,26 +19,38 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (!id.includes("node_modules")) return undefined;
-            if (id.includes("/react/") || id.includes("/react-dom/") || id.includes("/react-router")) {
+            if (id.includes("commonjsHelpers")) {
               return "react-vendor";
             }
-            if (id.includes("/motion/") || id.includes("/framer-motion/")) {
+            if (!id.includes("node_modules")) return undefined;
+            if (
+              id.includes("/node_modules/react/") ||
+              id.includes("/node_modules/react-dom/") ||
+              id.includes("/node_modules/react-router") ||
+              id.includes("/node_modules/scheduler/")
+            ) {
+              return "react-vendor";
+            }
+            if (id.includes("/node_modules/motion/") || id.includes("/node_modules/framer-motion/")) {
               return "motion";
             }
-            if (id.includes("/firebase/") || id.includes("/@firebase/")) {
+            if (id.includes("/node_modules/firebase/") || id.includes("/node_modules/@firebase/")) {
               return "firebase";
             }
-            if (id.includes("/@codemirror/") || id.includes("/@lezer/")) {
+            if (id.includes("/node_modules/@codemirror/") || id.includes("/node_modules/@lezer/")) {
               return "codemirror";
             }
-            if (id.includes("/three/src/renderers/")) {
+            if (id.includes("/node_modules/three/src/renderers/")) {
               return "three-renderers";
             }
-            if (id.includes("/three/")) {
+            if (id.includes("/node_modules/three/")) {
               return "three-core";
             }
-            if (id.includes("/@react-three/") || id.includes("/three-stdlib/")) {
+            if (
+              id.includes("/node_modules/@react-three/") ||
+              id.includes("/node_modules/three-stdlib/") ||
+              id.includes("/node_modules/three-mesh-bvh/")
+            ) {
               return "r3f-vendor";
             }
             return undefined;
