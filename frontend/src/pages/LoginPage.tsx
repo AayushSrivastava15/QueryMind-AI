@@ -706,7 +706,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                   "linear-gradient(155deg, rgba(125,211,252,0.34) 0%, rgba(255,255,255,0.12) 32%, rgba(255,255,255,0.05) 68%, rgba(165,180,252,0.32) 100%)",
               }}
             >
-              <div className="relative overflow-hidden rounded-[25px] bg-[#0D0F14]/95 p-6 backdrop-blur-2xl sm:p-8">
+              <div className="relative min-h-[540px] overflow-hidden rounded-[25px] bg-[#0D0F14]/95 p-6 backdrop-blur-2xl sm:p-8">
                 {/* Animated top neon sheen sweeping smoothly across the edge */}
                 <div
                   aria-hidden="true"
@@ -809,8 +809,8 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                   ) : null}
                 </AnimatePresence>
 
-                {/* Animated heading crossfade when toggling Sign In <-> Create Account */}
-                <div className="mb-6 min-h-[68px]">
+                {/* Animated heading crossfade with locked height so toggling never resizes card */}
+                <div className="mb-6 h-[78px] overflow-hidden">
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
                       key={mode}
@@ -952,21 +952,29 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                       </button>
                     </div>
 
-                    {strength && password ? (
-                      <div className="mt-2 flex items-center gap-2">
-                        <div className="grid flex-1 grid-cols-4 gap-1">
-                          {[1, 2, 3, 4].map((level) => (
-                            <div
-                              key={level}
-                              className={`h-1 rounded-full transition-colors ${
-                                strength.score >= level ? strength.color : "bg-white/[0.08]"
-                              }`}
-                            />
-                          ))}
-                        </div>
-                        <span className="text-[11px] text-[#A0A4AA]">{strength.label}</span>
+                    {/* Reserved slot prevents card height jump when typing or switching modes */}
+                    <div
+                      className={`mt-2 flex h-4 items-center gap-2 transition-opacity duration-150 ${
+                        strength && password ? "opacity-100" : "pointer-events-none opacity-0"
+                      }`}
+                      aria-hidden={!(strength && password)}
+                    >
+                      <div className="grid flex-1 grid-cols-4 gap-1">
+                        {[1, 2, 3, 4].map((level) => (
+                          <div
+                            key={level}
+                            className={`h-1 rounded-full transition-colors ${
+                              strength && strength.score >= level
+                                ? strength.color
+                                : "bg-white/[0.08]"
+                            }`}
+                          />
+                        ))}
                       </div>
-                    ) : null}
+                      <span className="w-10 text-right text-[11px] text-[#A0A4AA]">
+                        {strength?.label || ""}
+                      </span>
+                    </div>
                   </div>
 
                   <button

@@ -83,6 +83,11 @@ function RootEntry() {
 
 export function AppRoutes() {
   const location = useLocation();
+  // Keep /login and /register mounted under one key so toggling tabs never flashes or remounts
+  const routeKey =
+    location.pathname === "/login" || location.pathname === "/register"
+      ? "/auth"
+      : location.pathname;
 
   // Warm lazy workspace/auth chunks on idle so Desktop & Web route transitions never flash skeletons
   useEffect(() => {
@@ -119,7 +124,7 @@ export function AppRoutes() {
           window.scrollTo({ top: 0, left: 0, behavior: "instant" });
         }}
       >
-        <Routes location={location} key={location.pathname}>
+        <Routes location={location} key={routeKey}>
           <Route
             path="/"
             element={
