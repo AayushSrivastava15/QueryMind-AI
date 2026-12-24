@@ -35,6 +35,33 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: /^Sign In$/i })).toBeDisabled();
   });
 
+  it("opens directly in Create Account mode on /register and switches smoothly to Sign In", async () => {
+    mockUseAuth.mockReturnValue({
+      user: null,
+      loading: false,
+      isConfigured: true,
+      authError: null,
+      signInWithEmail: vi.fn(),
+      signUpWithEmail: vi.fn(),
+      signInWithGoogle: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/register"]}>
+        <LoginPage initialMode="signup" />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /Create your QueryMind account/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /^Sign In$/i }));
+    expect(
+      await screen.findByRole("heading", { name: /Sign in to QueryMind AI/i }),
+    ).toBeInTheDocument();
+  });
+
   it("validates email and password and submits sign-in when configured", async () => {
     const signInWithEmail = vi.fn().mockResolvedValue(undefined);
     mockUseAuth.mockReturnValue({

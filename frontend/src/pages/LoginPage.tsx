@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Database,
   ExternalLink,
@@ -15,17 +16,18 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { QueryMindLogo } from "../components/brand/QueryMindLogo";
-import { Button } from "../components/ui/button";
-import { GridBackground } from "../components/ui/GridBackground";
+import { QueryMindLogo } from "../components/landing/BrandLogo";
 import { getDesktopBridge } from "../config/env";
 import { useAuth } from "../features/auth/AuthContext";
+import "../styles/landing.css";
 
-const AUTH_STEPS = [
+const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const AUTH_HIGHLIGHTS = [
   {
     icon: ShieldCheck,
     title: "Fail-Closed Identity",
-    detail: "Firebase ID tokens verified with revocation checks",
+    detail: "Firebase ID tokens verified with revocation checks on every request",
   },
   {
     icon: Database,
@@ -35,9 +37,167 @@ const AUTH_STEPS = [
   {
     icon: Sparkles,
     title: "Deterministic SQL Gate",
-    detail: "AST validation and explicit approval before execution",
+    detail: "AST validation and explicit user approval before any execution",
   },
 ] as const;
+
+/**
+ * Flowing orbital neon arches hugging the viewport edges to match the dark orbital landing theme.
+ */
+function NeonEdgeArches() {
+  return (
+    <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+      {/* Starfield texture matching the landing hero */}
+      <div className="starfield-layer absolute inset-0 opacity-75" />
+
+      {/* Subtle corner neon ambient blooms anchored at the edges */}
+      <div
+        className="auth-arch-glow absolute -left-32 -top-32 h-[420px] w-[420px] rounded-full blur-3xl"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(125,211,252,0.16) 0%, rgba(165,180,252,0.08) 45%, transparent 72%)",
+        }}
+      />
+      <div
+        className="auth-arch-glow absolute -bottom-36 -right-36 h-[480px] w-[480px] rounded-full blur-3xl"
+        style={{
+          animationDelay: "2.4s",
+          background:
+            "radial-gradient(circle, rgba(165,180,252,0.17) 0%, rgba(125,211,252,0.09) 45%, transparent 72%)",
+        }}
+      />
+
+      {/* Top-left flowing neon edge arch */}
+      <svg
+        viewBox="0 0 680 680"
+        fill="none"
+        className="absolute -left-[220px] -top-[220px] h-[640px] w-[640px] opacity-95 sm:h-[760px] sm:w-[760px]"
+      >
+        <defs>
+          <linearGradient id="qm-neon-arch-tl" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="rgba(226,236,255,0.05)" />
+            <stop offset="40%" stopColor="rgba(125,211,252,0.55)" />
+            <stop offset="72%" stopColor="rgba(226,236,255,0.85)" />
+            <stop offset="100%" stopColor="rgba(165,180,252,0.15)" />
+          </linearGradient>
+          <filter id="qm-arch-blur-tl" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* Faint static orbital guide rings */}
+        <circle
+          cx="340"
+          cy="340"
+          r="280"
+          stroke="rgba(226,236,255,0.08)"
+          strokeWidth="1"
+        />
+        <circle
+          cx="340"
+          cy="340"
+          r="320"
+          stroke="rgba(125,211,252,0.06)"
+          strokeWidth="1"
+        />
+
+        {/* Animated flowing neon pulse along edge */}
+        <circle
+          cx="340"
+          cy="340"
+          r="280"
+          stroke="url(#qm-neon-arch-tl)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          filter="url(#qm-arch-blur-tl)"
+          className="auth-arch-flow"
+        />
+        <circle
+          cx="340"
+          cy="340"
+          r="320"
+          stroke="url(#qm-neon-arch-tl)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          opacity="0.65"
+          className="auth-arch-flow-reverse"
+        />
+      </svg>
+
+      {/* Bottom-right flowing neon edge arch */}
+      <svg
+        viewBox="0 0 680 680"
+        fill="none"
+        className="absolute -bottom-[240px] -right-[240px] h-[660px] w-[660px] opacity-95 sm:h-[780px] sm:w-[780px]"
+      >
+        <defs>
+          <linearGradient id="qm-neon-arch-br" x1="100%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="rgba(165,180,252,0.08)" />
+            <stop offset="45%" stopColor="rgba(165,180,252,0.65)" />
+            <stop offset="75%" stopColor="rgba(125,211,252,0.85)" />
+            <stop offset="100%" stopColor="rgba(226,236,255,0.12)" />
+          </linearGradient>
+          <filter id="qm-arch-blur-br" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <circle
+          cx="340"
+          cy="340"
+          r="275"
+          stroke="rgba(226,236,255,0.08)"
+          strokeWidth="1"
+        />
+        <circle
+          cx="340"
+          cy="340"
+          r="318"
+          stroke="rgba(165,180,252,0.06)"
+          strokeWidth="1"
+        />
+
+        <circle
+          cx="340"
+          cy="340"
+          r="275"
+          stroke="url(#qm-neon-arch-br)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          filter="url(#qm-arch-blur-br)"
+          className="auth-arch-flow-reverse"
+        />
+        <circle
+          cx="340"
+          cy="340"
+          r="318"
+          stroke="url(#qm-neon-arch-br)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          opacity="0.65"
+          className="auth-arch-flow"
+        />
+      </svg>
+
+      {/* Hairline silver horizon glow across very top edge */}
+      <div
+        className="absolute inset-x-0 top-0 h-px"
+        style={{
+          background:
+            "linear-gradient(90deg, transparent 0%, rgba(125,211,252,0.35) 30%, rgba(226,236,255,0.55) 50%, rgba(165,180,252,0.35) 70%, transparent 100%)",
+        }}
+      />
+    </div>
+  );
+}
 
 function GoogleIcon() {
   return (
@@ -62,6 +222,20 @@ function GoogleIcon() {
   );
 }
 
+function getPasswordStrength(password: string): { score: number; label: string; color: string } {
+  if (!password) return { score: 0, label: "", color: "bg-white/10" };
+  let score = 0;
+  if (password.length >= 6) score += 1;
+  if (password.length >= 10) score += 1;
+  if (/[A-Z]/.test(password) && /[0-9]/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+
+  if (score <= 1) return { score: 1, label: "Weak", color: "bg-rose-400/85" };
+  if (score === 2) return { score: 2, label: "Fair", color: "bg-amber-300/85" };
+  if (score === 3) return { score: 3, label: "Good", color: "bg-sky-300/90" };
+  return { score: 4, label: "Strong", color: "bg-emerald-300/95" };
+}
+
 /**
  * Dedicated browser handoff screen rendered in the user's system default browser
  * (`http://localhost:<uiPort>/login?desktop_browser_auth=1&nonce=...`) when launched from Windows/macOS Desktop.
@@ -73,7 +247,7 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const startBrowserGoogleFlow = useCallback(async () => {
-    if (! authenticateGoogleForDesktopCallback) {
+    if (!authenticateGoogleForDesktopCallback) {
       setPhase("error");
       setErrorMessage("Authentication provider is unavailable.");
       return;
@@ -123,34 +297,35 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050507] px-4 text-[#F5F3FF]">
-      <GridBackground />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-28 left-1/2 h-[380px] w-[620px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.22),transparent_72%)] blur-3xl"
-      />
+    <div className="qm-landing relative flex min-h-screen items-center justify-center overflow-hidden bg-[#08090B] px-4 text-[#F5F6F7] selection:bg-white/20 selection:text-white">
+      <NeonEdgeArches />
 
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-[#252230] bg-[#111019] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.75)]">
-        <div className="flex items-center justify-between border-b border-[#252230] pb-4">
+      <div className="surface-card relative z-10 w-full max-w-md overflow-hidden rounded-3xl p-7 backdrop-blur-xl">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-300/70 to-transparent"
+        />
+
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
           <QueryMindLogo />
-          <span className="rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/15 px-2.5 py-0.5 font-[var(--font-mono)] text-[11px] text-[#E9A5FF]">
+          <span className="rounded-full border border-white/[0.14] bg-white/[0.05] px-2.5 py-0.5 font-[var(--font-mono)] text-[11px] text-[#DCE6FF]">
             Desktop Sign-In
           </span>
         </div>
 
         {phase === "succeeded" ? (
           <div className="mt-6 space-y-4 text-center" role="status" aria-live="polite">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-400/15 text-emerald-300">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-400/12 text-emerald-300">
               <CheckCircle2 className="h-7 w-7" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-[#F5F3FF]">
+              <h1 className="text-lg font-medium tracking-[-0.02em] text-[#F5F6F7]">
                 Sign-In Successful
               </h1>
-              <p className="mt-1.5 text-sm text-[#A1A1AA]">
-                Signed in as <strong className="text-[#F5F3FF]">{signedInIdentity}</strong>.
+              <p className="mt-1.5 text-sm text-[#A0A4AA]">
+                Signed in as <strong className="text-[#F5F6F7]">{signedInIdentity}</strong>.
               </p>
-              <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA]">
+              <p className="mt-2 text-xs leading-relaxed text-[#737982]">
                 QueryMind AI Desktop has been brought to the foreground and is loading your
                 workspaces. You can safely close this browser tab now.
               </p>
@@ -158,8 +333,10 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
           </div>
         ) : phase === "cancelled" ? (
           <div className="mt-6 space-y-4 text-center">
-            <h1 className="text-lg font-semibold text-[#F5F3FF]">Sign-In Cancelled</h1>
-            <p className="text-xs leading-relaxed text-[#A1A1AA]">
+            <h1 className="text-lg font-medium tracking-[-0.02em] text-[#F5F6F7]">
+              Sign-In Cancelled
+            </h1>
+            <p className="text-xs leading-relaxed text-[#A0A4AA]">
               You cancelled Desktop sign-in. Return to the QueryMind AI Desktop app anytime to sign
               in or continue in Local Mode.
             </p>
@@ -167,10 +344,10 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
         ) : (
           <div className="mt-6 space-y-5">
             <div>
-              <h1 className="text-lg font-semibold text-[#F5F3FF]">
+              <h1 className="text-lg font-medium tracking-[-0.02em] text-[#F5F6F7]">
                 Connect QueryMind AI Desktop
               </h1>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#A0A4AA]">
                 Continue with Google in your default browser to authenticate your QueryMind AI
                 Desktop session securely.
               </p>
@@ -179,9 +356,9 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
             {errorMessage ? (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
+                className="flex items-start gap-2.5 rounded-2xl border border-red-400/30 bg-red-500/10 p-3 text-xs text-red-200"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
                 <span>{errorMessage}</span>
               </div>
             ) : null}
@@ -190,11 +367,11 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
               type="button"
               disabled={phase === "authenticating"}
               onClick={() => void startBrowserGoogleFlow()}
-              className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#0B0F16] shadow-sm transition-opacity hover:opacity-95 disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#F5F6F7] px-5 text-sm font-medium text-[#08090B] transition-all hover:bg-white disabled:opacity-60 cursor-pointer"
             >
               {phase === "authenticating" ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin text-[#5B21B6]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[#08090B]" />
                   <span>Completing Google Sign-In…</span>
                 </>
               ) : (
@@ -209,7 +386,7 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
               type="button"
               disabled={phase === "authenticating"}
               onClick={() => void handleCancel()}
-              className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[#252230] bg-[#0B0A10] text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#8B5CF6]/45 hover:text-[#F5F3FF] cursor-pointer"
+              className="inline-flex h-10 w-full items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.02] text-xs font-medium text-[#A0A4AA] transition-colors hover:border-white/[0.24] hover:text-[#F5F6F7] cursor-pointer"
             >
               Cancel &amp; Return to Desktop App
             </button>
@@ -220,7 +397,11 @@ function DesktopBrowserAuthHandoff({ nonce }: { nonce: string }) {
   );
 }
 
-export function LoginPage() {
+export interface LoginPageProps {
+  initialMode?: "signin" | "signup";
+}
+
+export function LoginPage({ initialMode }: LoginPageProps = {}) {
   const {
     user,
     isLocalSession,
@@ -236,6 +417,7 @@ export function LoginPage() {
   } = useAuth();
   const prefersReducedMotion = useReducedMotion();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const desktopBridge = getDesktopBridge();
   const isDesktopApp = Boolean(desktopBridge?.isDesktop);
@@ -247,9 +429,13 @@ export function LoginPage() {
   const redirectTo =
     (location.state as { from?: string } | null)?.from || "/workspaces";
 
-  const [mode, setMode] = useState<"signin" | "signup">(() =>
-    searchParams.get("mode") === "signup" ? "signup" : "signin",
-  );
+  const derivedMode: "signin" | "signup" =
+    initialMode ??
+    (location.pathname === "/register" || searchParams.get("mode") === "signup"
+      ? "signup"
+      : "signin");
+
+  const [mode, setMode] = useState<"signin" | "signup">(derivedMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -261,6 +447,10 @@ export function LoginPage() {
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [holdSuccessBanner, setHoldSuccessBanner] = useState(false);
+
+  useEffect(() => {
+    setMode(derivedMode);
+  }, [derivedMode]);
 
   // Listen for system-browser OAuth completion inside the Electron Desktop app
   useEffect(() => {
@@ -325,6 +515,17 @@ export function LoginPage() {
     holdSuccessBanner ||
     (loading && Boolean(user));
 
+  function switchMode(nextMode: "signin" | "signup") {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setLocalError(null);
+    setInfoNotice(null);
+    const targetPath = nextMode === "signup" ? "/register" : "/login";
+    if (location.pathname !== targetPath) {
+      navigate(targetPath, { replace: true, state: location.state });
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLocalError(null);
@@ -367,7 +568,6 @@ export function LoginPage() {
     setLocalError(null);
     setInfoNotice(null);
 
-    // On Windows/macOS Desktop (.exe / .dmg), launch the user's system default browser
     if (desktopBridge?.startExternalAuth) {
       try {
         setBrowserAuthState("waiting");
@@ -410,21 +610,18 @@ export function LoginPage() {
   }
 
   const displayedError = localError || authError;
+  const strength = mode === "signup" ? getPasswordStrength(password) : null;
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#050507] text-[#F5F3FF]">
-      <GridBackground />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.18),transparent_70%)] blur-3xl"
-      />
+    <div className="qm-landing relative min-h-screen overflow-hidden bg-[#08090B] text-[#F5F6F7] selection:bg-white/20 selection:text-white">
+      <NeonEdgeArches />
 
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-6 sm:px-6 lg:px-8">
         <header className="flex items-center justify-between">
           {!isDesktopApp ? (
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#252230] bg-[#111019]/90 px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#8B5CF6]/50 hover:text-[#F5F3FF]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#101216]/80 px-3.5 py-1.5 text-xs font-medium text-[#A0A4AA] backdrop-blur-md transition-colors hover:border-white/[0.26] hover:text-[#F5F6F7]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to home
@@ -435,14 +632,18 @@ export function LoginPage() {
           <div className="lg:hidden">
             <QueryMindLogo />
           </div>
+          <div className="hidden items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#101216]/75 px-3 py-1 text-[11px] text-[#A0A4AA] backdrop-blur-md sm:flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.85)]" />
+            <span>Encrypted Session</span>
+          </div>
         </header>
 
         <div className="my-auto grid items-center gap-10 py-8 lg:grid-cols-12 lg:gap-14">
-          {/* Left brand & trust panel */}
+          {/* Left brand & orbital value panel */}
           <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, x: -12 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
+            transition={{ duration: 0.5, ease: EASE }}
             className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-8"
           >
             <div className="w-fit">
@@ -450,336 +651,380 @@ export function LoginPage() {
             </div>
 
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8B5CF6]/35 bg-[#8B5CF6]/12 px-3 py-1 text-xs font-medium text-[#E9A5FF]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Zero-Trust Workspace Access
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-[#DCE6FF] backdrop-blur-sm">
+                <Sparkles className="h-3 w-3 text-sky-300" />
+                Zero-Trust Database Workspace
               </span>
-              <h2 className="mt-4 font-[var(--font-display)] text-3xl font-bold tracking-tight text-[#F5F3FF] xl:text-4xl">
+              <h2 className="mt-5 font-[var(--font-display)] text-4xl font-medium leading-[1.08] tracking-[-0.035em] text-[#F5F6F7] xl:text-[2.85rem]">
                 Query Oracle &amp; PostgreSQL in{" "}
-                <span className="bg-gradient-to-r from-[#E9A5FF] to-[#8B5CF6] bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-[#F5F6F7] via-[#BAE6FD] to-[#C7D2FE] bg-clip-text text-transparent">
                   plain English.
                 </span>
               </h2>
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-[#A1A1AA]">
+              <p className="mt-3.5 max-w-md text-[14.5px] font-light leading-relaxed text-[#A0A4AA]">
                 Every session runs inside your isolated workspace with schema-aware SQL generation,
-                AST validation, and explicit approval before any query executes.
+                deterministic AST validation, and explicit approval before execution.
               </p>
             </div>
 
             <div className="space-y-3">
-              {AUTH_STEPS.map((item) => {
+              {AUTH_HIGHLIGHTS.map((item, idx) => {
                 const Icon = item.icon;
                 return (
-                  <div
+                  <motion.div
                     key={item.title}
-                    className="flex items-start gap-3.5 rounded-xl border border-[#252230] bg-[#111019] p-3.5"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, delay: 0.1 + idx * 0.08, ease: EASE }}
+                    className="glass-chip flex items-start gap-3.5 rounded-2xl p-4"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#8B5CF6]/30 bg-[#8B5CF6]/12 text-[#A78BFA]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.14] bg-white/[0.05] text-sky-200">
                       <Icon className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-[#F5F3FF]">{item.title}</p>
-                      <p className="mt-0.5 text-xs text-[#A1A1AA]">{item.detail}</p>
+                      <p className="text-sm font-medium text-[#F5F6F7]">{item.title}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-[#A0A4AA]">
+                        {item.detail}
+                      </p>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
           </motion.div>
 
-          {/* Right authentication card */}
+          {/* Right authentication card with subtle animated neon edge sheen */}
           <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.32, ease: "easeOut" }}
+            transition={{ duration: 0.46, ease: EASE }}
             className="mx-auto w-full max-w-md lg:col-span-6"
           >
-            <div className="relative overflow-hidden rounded-2xl border border-[#252230] bg-[#111019] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.75)] sm:p-8">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#A78BFA]/70 to-transparent"
-              />
+            <div className="relative rounded-[26px] p-px shadow-[0_32px_90px_rgba(0,0,0,0.85)]"
+              style={{
+                background:
+                  "linear-gradient(155deg, rgba(125,211,252,0.34) 0%, rgba(255,255,255,0.12) 32%, rgba(255,255,255,0.05) 68%, rgba(165,180,252,0.32) 100%)",
+              }}
+            >
+              <div className="relative overflow-hidden rounded-[25px] bg-[#0D0F14]/95 p-6 backdrop-blur-2xl sm:p-8">
+                {/* Animated top neon sheen sweeping smoothly across the edge */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px overflow-hidden"
+                >
+                  <div className="auth-edge-sweep h-full w-1/2 bg-gradient-to-r from-transparent via-sky-300/85 to-transparent" />
+                </div>
 
-              {/* Authenticating / Waiting for Browser / Success flow overlay */}
-              <AnimatePresence>
-                {isAuthenticating ? (
-                  <motion.div
-                    key="auth-overlay"
-                    initial={prefersReducedMotion ? false : { opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.16 }}
-                    className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#111019]/97 px-6 text-center"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    {browserAuthState === "waiting" ? (
-                      <>
-                        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 text-[#E9A5FF]">
-                          <ExternalLink className="h-6 w-6" />
-                        </div>
-                        <p className="text-base font-semibold text-[#F5F3FF]">
-                          Complete sign-in in your browser
-                        </p>
-                        <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#A1A1AA]">
-                          We opened your system default browser to authenticate securely with
-                          Google. This window will sign you in automatically once finished.
-                        </p>
-                        <div className="mt-6 flex items-center gap-2.5">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              if (browserAuthUrl) {
-                                void desktopBridge?.startExternalAuth?.(mode).then((r) =>
-                                  setBrowserAuthUrl(r.authUrl),
-                                );
-                              }
-                            }}
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Re-open Browser
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void handleCancelBrowserWait()}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </>
-                    ) : browserAuthState === "succeeded" || authStage === "success" ? (
-                      <>
-                        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/40 bg-emerald-400/15 text-emerald-300">
-                          <CheckCircle2 className="h-7 w-7" />
-                        </div>
-                        <p className="text-base font-semibold text-[#F5F3FF]">
-                          Sign-in successful!
-                        </p>
-                        <p className="mt-1.5 text-xs text-[#A1A1AA]">
-                          {welcomeIdentity
-                            ? `Signed in as ${welcomeIdentity} — opening your workspaces…`
-                            : "Authenticated — opening your isolated workspaces…"}
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 text-[#E9A5FF]">
-                          <ShieldCheck className="h-7 w-7" />
-                        </div>
-                        <p className="text-base font-semibold text-[#F5F3FF]">
-                          {browserAuthState === "completing"
-                            ? "Finalizing browser sign-in..."
-                            : authStage === "syncing" || user
-                              ? "Preparing your workspaces..."
-                              : mode === "signin"
-                                ? "Verifying credentials..."
-                                : "Creating your account..."}
-                        </p>
-                        <p className="mt-1.5 text-xs text-[#A1A1AA]">
-                          Establishing an isolated QueryMind session
-                        </p>
-                        <div className="mt-6 h-1.5 w-48 overflow-hidden rounded-full bg-white/10">
-                          <motion.div
-                            initial={{ x: "-100%" }}
-                            animate={{ x: "100%" }}
-                            transition={{ duration: 1.05, repeat: Infinity, ease: "easeInOut" }}
-                            className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#E9A5FF]"
+                {/* Authenticating / Waiting for Browser / Success overlay */}
+                <AnimatePresence>
+                  {isAuthenticating ? (
+                    <motion.div
+                      key="auth-overlay"
+                      initial={prefersReducedMotion ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0D0F14]/96 px-6 text-center backdrop-blur-xl"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {browserAuthState === "waiting" ? (
+                        <>
+                          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-300/35 bg-sky-300/10 text-sky-200">
+                            <ExternalLink className="h-6 w-6" />
+                          </div>
+                          <p className="text-base font-medium text-[#F5F6F7]">
+                            Complete sign-in in your browser
+                          </p>
+                          <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-[#A0A4AA]">
+                            We opened your system default browser to authenticate securely with
+                            Google. This window will sign you in automatically once finished.
+                          </p>
+                          <div className="mt-6 flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (browserAuthUrl) {
+                                  void desktopBridge?.startExternalAuth?.(mode).then((r) =>
+                                    setBrowserAuthUrl(r.authUrl),
+                                  );
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F6F7] px-4 py-2 text-xs font-medium text-[#08090B] transition-colors hover:bg-white cursor-pointer"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              Re-open Browser
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleCancelBrowserWait()}
+                              className="inline-flex items-center rounded-full border border-white/[0.14] bg-white/[0.03] px-4 py-2 text-xs font-medium text-[#A0A4AA] transition-colors hover:border-white/[0.28] hover:text-[#F5F6F7] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </>
+                      ) : browserAuthState === "succeeded" || authStage === "success" ? (
+                        <>
+                          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-400/12 text-emerald-300">
+                            <CheckCircle2 className="h-7 w-7" />
+                          </div>
+                          <p className="text-base font-medium text-[#F5F6F7]">
+                            Sign-in successful!
+                          </p>
+                          <p className="mt-1.5 text-xs text-[#A0A4AA]">
+                            {welcomeIdentity
+                              ? `Signed in as ${welcomeIdentity} — opening your workspaces…`
+                              : "Authenticated — opening your isolated workspaces…"}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/[0.16] bg-white/[0.05] text-sky-200">
+                            <ShieldCheck className="h-7 w-7" />
+                          </div>
+                          <p className="text-base font-medium text-[#F5F6F7]">
+                            {browserAuthState === "completing"
+                              ? "Finalizing browser sign-in..."
+                              : authStage === "syncing" || user
+                                ? "Preparing your workspaces..."
+                                : mode === "signin"
+                                  ? "Verifying credentials..."
+                                  : "Creating your account..."}
+                          </p>
+                          <p className="mt-1.5 text-xs text-[#A0A4AA]">
+                            Establishing an isolated QueryMind session
+                          </p>
+                          <div className="mt-6 h-1 w-48 overflow-hidden rounded-full bg-white/10">
+                            <motion.div
+                              initial={{ x: "-100%" }}
+                              animate={{ x: "100%" }}
+                              transition={{ duration: 1.05, repeat: Infinity, ease: "easeInOut" }}
+                              className="h-full w-1/2 rounded-full bg-gradient-to-r from-sky-300 via-white to-indigo-300"
+                            />
+                          </div>
+                        </>
+                      )}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+
+                {/* Animated heading crossfade when toggling Sign In <-> Create Account */}
+                <div className="mb-6 min-h-[68px]">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={mode}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: EASE }}
+                    >
+                      <h1 className="text-[1.35rem] font-medium tracking-[-0.025em] text-[#F5F6F7]">
+                        {mode === "signin"
+                          ? "Sign in to QueryMind AI"
+                          : "Create your QueryMind account"}
+                      </h1>
+                      <p className="mt-1.5 text-[13.5px] font-light text-[#A0A4AA]">
+                        {mode === "signin"
+                          ? "Access your isolated database workspaces and query sessions."
+                          : "A default workspace is provisioned automatically on first sign-in."}
+                      </p>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                {/* Segmented pill tab switcher with sliding indicator */}
+                <div
+                  role="tablist"
+                  aria-label="Authentication mode"
+                  className="relative mb-6 grid grid-cols-2 rounded-full border border-white/[0.1] bg-[#08090B]/90 p-1"
+                >
+                  {(["signin", "signup"] as const).map((tab) => {
+                    const active = mode === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => switchMode(tab)}
+                        className={`relative z-10 rounded-full py-2 text-xs font-medium transition-colors cursor-pointer ${
+                          active ? "text-[#08090B]" : "text-[#A0A4AA] hover:text-[#F5F6F7]"
+                        }`}
+                      >
+                        {active ? (
+                          <motion.span
+                            layoutId="auth-mode-pill"
+                            transition={
+                              prefersReducedMotion
+                                ? { duration: 0 }
+                                : { type: "spring", stiffness: 420, damping: 34 }
+                            }
+                            className="absolute inset-0 -z-10 rounded-full bg-[#F5F6F7] shadow-[0_2px_12px_rgba(226,236,255,0.22)]"
                           />
-                        </div>
-                      </>
-                    )}
-                  </motion.div>
+                        ) : null}
+                        {tab === "signin" ? "Sign In" : "Create Account"}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {!isConfigured ? (
+                  <div
+                    role="alert"
+                    className="mb-5 flex items-start gap-2.5 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-3.5 text-xs text-amber-100"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                    <div>
+                      <p className="font-medium">Firebase Web configuration is missing</p>
+                      <p className="mt-0.5 text-amber-100/80">
+                        Add <code className="font-mono">VITE_FIREBASE_API_KEY</code>,{" "}
+                        <code className="font-mono">VITE_FIREBASE_AUTH_DOMAIN</code>,{" "}
+                        <code className="font-mono">VITE_FIREBASE_PROJECT_ID</code>, and{" "}
+                        <code className="font-mono">VITE_FIREBASE_APP_ID</code> to{" "}
+                        <code className="font-mono">frontend/.env</code>.
+                      </p>
+                    </div>
+                  </div>
                 ) : null}
-              </AnimatePresence>
 
-              <div className="mb-6">
-                <h1 className="text-xl font-semibold tracking-tight text-[#F5F3FF]">
-                  {mode === "signin"
-                    ? "Sign in to QueryMind AI"
-                    : "Create your QueryMind account"}
-                </h1>
-                <p className="mt-1.5 text-sm text-[#A1A1AA]">
-                  {mode === "signin"
-                    ? "Access your isolated database workspaces and query sessions."
-                    : "A default workspace will be provisioned automatically on first sign-in."}
-                </p>
-              </div>
+                {infoNotice && !displayedError ? (
+                  <div
+                    role="status"
+                    className="mb-5 flex items-start gap-2.5 rounded-2xl border border-sky-300/30 bg-sky-300/10 p-3.5 text-xs text-sky-100"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+                    <span>{infoNotice}</span>
+                  </div>
+                ) : null}
 
-              {/* Tab switcher */}
-              <div
-                role="tablist"
-                aria-label="Authentication mode"
-                className="relative mb-6 grid grid-cols-2 rounded-xl border border-[#252230] bg-[#050507] p-1"
-              >
-                {(["signin", "signup"] as const).map((tab) => {
-                  const active = mode === tab;
-                  return (
+                {displayedError ? (
+                  <div
+                    role="alert"
+                    className="mb-5 flex items-start gap-2.5 rounded-2xl border border-red-400/30 bg-red-500/10 p-3.5 text-xs text-red-200"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+                    <span>{displayedError}</span>
+                  </div>
+                ) : null}
+
+                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                  <div>
+                    <label htmlFor="auth-email" className="mb-1.5 block text-xs font-medium text-[#DCE0E6]">
+                      Email address
+                    </label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737982]" />
+                      <input
+                        id="auth-email"
+                        type="email"
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@company.com"
+                        className="w-full rounded-xl border border-white/[0.11] bg-[#08090B]/80 py-2.5 pl-10 pr-3.5 text-sm text-[#F5F6F7] placeholder:text-[#737982] transition-all focus:border-sky-300/60 focus:outline-none focus:ring-2 focus:ring-sky-300/15"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-[#DCE0E6]">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737982]" />
+                      <input
+                        id="auth-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        className="w-full rounded-xl border border-white/[0.11] bg-[#08090B]/80 py-2.5 pl-10 pr-10 text-sm text-[#F5F6F7] placeholder:text-[#737982] transition-all focus:border-sky-300/60 focus:outline-none focus:ring-2 focus:ring-sky-300/15"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#737982] transition-colors hover:text-[#F5F6F7] cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+
+                    {strength && password ? (
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="grid flex-1 grid-cols-4 gap-1">
+                          {[1, 2, 3, 4].map((level) => (
+                            <div
+                              key={level}
+                              className={`h-1 rounded-full transition-colors ${
+                                strength.score >= level ? strength.color : "bg-white/[0.08]"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <span className="text-[11px] text-[#A0A4AA]">{strength.label}</span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isAuthenticating || !isConfigured}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F6F7] px-5 text-sm font-medium text-[#08090B] transition-all duration-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>{mode === "signin" ? "Sign In" : "Create Account"}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </form>
+
+                <div className="my-5 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-white/[0.08]" />
+                  <span className="text-[11px] uppercase tracking-wider text-[#737982]">or</span>
+                  <div className="h-px flex-1 bg-white/[0.08]" />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isAuthenticating || !isConfigured}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-white/[0.14] bg-white/[0.04] px-4 text-sm font-medium text-[#F5F6F7] transition-all hover:border-white/[0.28] hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                >
+                  <GoogleIcon />
+                  <span>
+                    {isDesktopApp ? "Continue with Google (Browser)" : "Continue with Google"}
+                  </span>
+                  {isDesktopApp ? <ExternalLink className="h-3.5 w-3.5 text-[#A0A4AA]" /> : null}
+                </button>
+
+                {isDesktopLocalAvailable ? (
+                  <div className="mt-4 border-t border-white/[0.08] pt-4">
                     <button
-                      key={tab}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
+                      disabled={isAuthenticating}
                       onClick={() => {
-                        setMode(tab);
                         setLocalError(null);
                         setInfoNotice(null);
+                        setSubmitting(true);
+                        void continueInLocalMode()
+                          .catch((err) => {
+                            setLocalError(
+                              err instanceof Error ? err.message : "Failed to enter local mode.",
+                            );
+                          })
+                          .finally(() => setSubmitting(false));
                       }}
-                      className={`relative z-10 rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        active ? "bg-[#8B5CF6] text-white" : "text-[#A1A1AA] hover:text-[#F5F3FF]"
-                      }`}
+                      className="inline-flex h-10 w-full items-center justify-center rounded-full border border-white/[0.1] bg-transparent px-4 text-xs font-medium text-[#A0A4AA] transition-colors hover:border-white/[0.22] hover:text-[#F5F6F7] cursor-pointer"
                     >
-                      {tab === "signin" ? "Sign In" : "Create Account"}
+                      Continue without signing in (Local Mode)
                     </button>
-                  );
-                })}
-              </div>
-
-              {!isConfigured ? (
-                <div
-                  role="alert"
-                  className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                  <div>
-                    <p className="font-medium">Firebase Web configuration is missing</p>
-                    <p className="mt-0.5 text-amber-200/80">
-                      Add <code className="font-mono">VITE_FIREBASE_API_KEY</code>,{" "}
-                      <code className="font-mono">VITE_FIREBASE_AUTH_DOMAIN</code>,{" "}
-                      <code className="font-mono">VITE_FIREBASE_PROJECT_ID</code>, and{" "}
-                      <code className="font-mono">VITE_FIREBASE_APP_ID</code> to{" "}
-                      <code className="font-mono">frontend/.env</code>.
+                    <p className="mt-1.5 text-center text-[11px] text-[#737982]">
+                      All workspaces, chats &amp; keys stay encrypted on this PC.
                     </p>
                   </div>
-                </div>
-              ) : null}
-
-              {infoNotice && !displayedError ? (
-                <div
-                  role="status"
-                  className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/12 p-3.5 text-xs text-[#E9A5FF]"
-                >
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#A78BFA]" />
-                  <span>{infoNotice}</span>
-                </div>
-              ) : null}
-
-              {displayedError ? (
-                <div
-                  role="alert"
-                  className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs text-red-200"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-                  <span>{displayedError}</span>
-                </div>
-              ) : null}
-
-              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                <div>
-                  <label htmlFor="auth-email" className="mb-1.5 block text-xs font-medium text-[#F5F3FF]">
-                    Email address
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]" />
-                    <input
-                      id="auth-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@company.com"
-                      className="w-full rounded-xl border border-[#252230] bg-[#050507] py-2.5 pl-9 pr-3 text-sm text-[#F5F3FF] placeholder:text-[#A1A1AA]/45 transition-colors focus:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/25"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-[#F5F3FF]">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]" />
-                    <input
-                      id="auth-password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Minimum 6 characters"
-                      className="w-full rounded-xl border border-[#252230] bg-[#050507] py-2.5 pl-9 pr-10 text-sm text-[#F5F3FF] placeholder:text-[#A1A1AA]/45 transition-colors focus:border-[#8B5CF6] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/25"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#A1A1AA] transition-colors hover:text-[#F5F3FF] cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="md"
-                  disabled={isAuthenticating || !isConfigured}
-                  className="w-full rounded-xl py-2.5"
-                >
-                  {mode === "signin" ? "Sign In" : "Create Account"}
-                </Button>
-              </form>
-
-              <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-[#252230]" />
-                <span className="text-xs uppercase tracking-wider text-[#A1A1AA]">or</span>
-                <div className="h-px flex-1 bg-[#252230]" />
+                ) : null}
               </div>
-
-              <button
-                type="button"
-                disabled={isAuthenticating || !isConfigured}
-                onClick={() => void handleGoogleSignIn()}
-                className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#0B0F16] transition-opacity hover:opacity-95 disabled:opacity-60 cursor-pointer"
-              >
-                <GoogleIcon />
-                <span>
-                  {isDesktopApp ? "Continue with Google (Browser)" : "Continue with Google"}
-                </span>
-                {isDesktopApp ? <ExternalLink className="h-3.5 w-3.5 text-[#475569]" /> : null}
-              </button>
-
-              {isDesktopLocalAvailable ? (
-                <div className="mt-3 border-t border-[#252230] pt-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="md"
-                    disabled={isAuthenticating}
-                    onClick={() => {
-                      setLocalError(null);
-                      setInfoNotice(null);
-                      setSubmitting(true);
-                      void continueInLocalMode()
-                        .catch((err) => {
-                          setLocalError(
-                            err instanceof Error ? err.message : "Failed to enter local mode.",
-                          );
-                        })
-                        .finally(() => setSubmitting(false));
-                    }}
-                    className="w-full rounded-xl py-2.5"
-                  >
-                    Continue without signing in (Local Mode)
-                  </Button>
-                  <p className="mt-1.5 text-center text-[11px] text-[#A1A1AA]">
-                    All workspaces, chats &amp; keys stay encrypted on this PC.
-                  </p>
-                </div>
-              ) : null}
             </div>
           </motion.div>
         </div>

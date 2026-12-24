@@ -71,7 +71,7 @@ function CubeFallback() {
 
 export function Hero() {
   const { user } = useAuth();
-  const primaryTo = user ? "/workspaces" : "/login?mode=signup";
+  const primaryTo = user ? "/workspaces" : "/register";
 
   return (
     <section

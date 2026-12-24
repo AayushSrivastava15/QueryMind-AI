@@ -19,7 +19,7 @@ export const PRICING_TIERS: PricingTier[] = [
     priceLabel: "Configurable",
     billingNote: "Starter allocation · No card required",
     ctaLabel: "Start Free",
-    ctaTo: "/login?mode=signup",
+    ctaTo: "/register",
     features: [
       "Managed QueryMind AI inference",
       "Oracle & PostgreSQL dialect SQL",
@@ -35,7 +35,7 @@ export const PRICING_TIERS: PricingTier[] = [
     billingNote: "Billed directly by your AI provider",
     recommended: true,
     ctaLabel: "Get Started",
-    ctaTo: "/login?mode=signup",
+    ctaTo: "/register",
     features: [
       "Connect your own model provider keys",
       "Encrypted credential storage",

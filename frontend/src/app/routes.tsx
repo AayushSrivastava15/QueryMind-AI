@@ -137,6 +137,14 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/register"
+            element={
+              <PageTransition>
+                <LoginPage initialMode="signup" />
+              </PageTransition>
+            }
+          />
+          <Route
             path="/downloads"
             element={
               <PageTransition>

@@ -23,7 +23,7 @@ export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isHome = location.pathname === "/";
-  const startTo = user ? "/workspaces" : "/login?mode=signup";
+  const startTo = user ? "/workspaces" : "/register";
   const webTo = user ? "/workspaces" : "/login";
 
   useEffect(() => {

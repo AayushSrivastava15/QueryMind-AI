@@ -86,6 +86,61 @@
   display: none;
 }
 
+/* Flowing neon orbital edge arches for Login & Register pages */
+@keyframes qm-arch-flow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1200;
+  }
+}
+
+@keyframes qm-arch-flow-reverse {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 1200;
+  }
+}
+
+@keyframes qm-edge-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.qm-landing .auth-arch-flow {
+  stroke-dasharray: 220 980;
+  animation: qm-arch-flow 9s linear infinite;
+}
+
+.qm-landing .auth-arch-flow-reverse {
+  stroke-dasharray: 180 1020;
+  animation: qm-arch-flow-reverse 11s linear infinite;
+}
+
+.qm-landing .auth-arch-glow {
+  animation: qm-edge-pulse 5.5s ease-in-out infinite;
+}
+
+@keyframes qm-card-border-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.qm-landing .auth-edge-sweep {
+  animation: qm-card-border-sweep 5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qm-landing *,
   .qm-landing *::before,

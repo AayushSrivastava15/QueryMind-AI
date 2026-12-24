@@ -7,7 +7,7 @@ const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function FinalCtaSection() {
   const { user } = useAuth();
-  const startTo = user ? "/workspaces" : "/login?mode=signup";
+  const startTo = user ? "/workspaces" : "/register";
 
   return (
     <section
