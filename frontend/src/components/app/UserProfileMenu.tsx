@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ChevronDown,
   LayoutGrid,
@@ -32,6 +33,7 @@ export function UserProfileMenu({
 }) {
   const { user, profile, isLocalSession, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
+  const prefersReducedMotion = useReducedMotion();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -99,16 +101,35 @@ export function UserProfileMenu({
             </span>
           )}
         </span>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--qm-text-secondary)]" />
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--qm-text-secondary)] transition-transform duration-200 ${
+            open ? (placement === "top" ? "rotate-180" : "rotate-180") : ""
+          }`}
+        />
       </button>
 
-      {open ? (
-        <div
-          role="menu"
-          className={`absolute z-50 w-60 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 shadow-[var(--qm-shadow-lg)] ${
-            placement === "top" ? "bottom-full left-0 mb-2" : "right-0 top-full mt-2"
-          }`}
-        >
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            role="menu"
+            initial={
+              prefersReducedMotion
+                ? false
+                : { opacity: 0, scale: 0.96, y: placement === "top" ? 6 : -6 }
+            }
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: placement === "top" ? 6 : -6 }
+            }
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className={`absolute z-50 w-60 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 shadow-[var(--qm-shadow-lg)] ${
+              placement === "top"
+                ? "bottom-full left-0 mb-2 origin-bottom-left"
+                : "right-0 top-full mt-2 origin-top-right"
+            }`}
+          >
           <div className="border-b border-[var(--qm-border)] px-2.5 py-2">
             <p className="truncate text-xs font-semibold text-[var(--qm-text)]">{displayName}</p>
             <p className="truncate text-xs text-[var(--qm-text-secondary)]">{email}</p>
@@ -124,21 +145,31 @@ export function UserProfileMenu({
               Appearance
             </p>
             <div className="grid grid-cols-3 gap-1">
-              {themeOptions.map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setPreference(value)}
-                  className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    preference === value
-                      ? "bg-[var(--qm-accent-soft)] text-[var(--qm-accent)]"
-                      : "text-[var(--qm-text-secondary)] hover:bg-[var(--qm-bg-secondary)] hover:text-[var(--qm-text)]"
-                  }`}
-                >
-                  <Icon className="h-3 w-3" />
-                  {label}
-                </button>
-              ))}
+              {themeOptions.map(({ value, label, icon: Icon }) => {
+                const active = preference === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setPreference(value)}
+                    className={`relative flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "text-[var(--qm-accent)]"
+                        : "text-[var(--qm-text-secondary)] hover:bg-[var(--qm-bg-secondary)] hover:text-[var(--qm-text)]"
+                    }`}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="profile-theme-pill"
+                        transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                        className="absolute inset-0 rounded-md bg-[var(--qm-accent-soft)]"
+                      />
+                    ) : null}
+                    <Icon className="relative z-10 h-3 w-3" />
+                    <span className="relative z-10">{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -192,8 +223,9 @@ export function UserProfileMenu({
               </button>
             )}
           </div>
-        </div>
+        </motion.div>
       ) : null}
+      </AnimatePresence>
     </div>
   );
 }
