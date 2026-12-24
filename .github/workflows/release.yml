@@ -101,11 +101,19 @@ jobs:
         run: npm ci
       - name: Build Windows NSIS installer
         working-directory: desktop
+        shell: pwsh
         env:
           # Optional EV/OV code signing credentials — eliminates Windows SmartScreen warnings
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npx electron-builder --win nsis --x64 --publish never
+          OPT_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          OPT_WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if ($env:OPT_WIN_CSC_LINK) {
+            $env:WIN_CSC_LINK = $env:OPT_WIN_CSC_LINK
+            $env:WIN_CSC_KEY_PASSWORD = $env:OPT_WIN_CSC_KEY_PASSWORD
+          } else {
+            $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+          }
+          npx electron-builder --win nsis --x64 --publish never
       - name: Compute SHA-256 checksum
         shell: pwsh
         run: |
@@ -155,12 +163,24 @@ jobs:
       - name: Build macOS DMG installer
         working-directory: desktop
         env:
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx electron-builder --mac dmg --arm64 --publish never
+          OPT_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          OPT_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          OPT_APPLE_ID: ${{ secrets.APPLE_ID }}
+          OPT_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          OPT_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$OPT_CSC_LINK" ]; then
+            export CSC_LINK="$OPT_CSC_LINK"
+            export CSC_KEY_PASSWORD="$OPT_CSC_KEY_PASSWORD"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY="false"
+          fi
+          if [ -n "$OPT_APPLE_ID" ] && [ -n "$OPT_APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$OPT_APPLE_TEAM_ID" ]; then
+            export APPLE_ID="$OPT_APPLE_ID"
+            export APPLE_APP_SPECIFIC_PASSWORD="$OPT_APPLE_APP_SPECIFIC_PASSWORD"
+            export APPLE_TEAM_ID="$OPT_APPLE_TEAM_ID"
+          fi
+          npx electron-builder --mac dmg --arm64 --publish never
       - name: Compute SHA-256 checksum
         run: |
           cd desktop/dist
