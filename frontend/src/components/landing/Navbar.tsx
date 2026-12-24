@@ -25,6 +25,56 @@ export function Navbar() {
   const isHome = location.pathname === "/";
   const startTo = user ? "/workspaces" : "/register";
   const webTo = user ? "/workspaces" : "/login";
+  const [activeKey, setActiveKey] = useState<string>(() =>
+    location.pathname === "/downloads" ? "/downloads" : "#features",
+  );
+
+  useEffect(() => {
+    if (location.pathname === "/downloads") {
+      setActiveKey("/downloads");
+      return;
+    }
+    if (!isHome) {
+      setActiveKey("");
+      return;
+    }
+
+    const sectionIds = ["features", "how-it-works", "deployment", "pricing"];
+    const elements = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+
+    if (elements.length === 0 || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible.length > 0) {
+          setActiveKey(`#${visible[0].target.id}`);
+        }
+      },
+      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] },
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [isHome, location.pathname]);
+
+  const handleSectionClick = (event: React.MouseEvent<HTMLAnchorElement>, hash: string) => {
+    if (!isHome) return;
+    event.preventDefault();
+    setActiveKey(hash);
+    const id = hash.replace("#", "");
+    const target = document.getElementById(id);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.replaceState(null, "", hash);
+    }
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -68,26 +118,47 @@ export function Navbar() {
           <QueryMindLogo />
         </Link>
 
-        <div className="hidden items-center gap-7 lg:flex">
-          {NAV_LINKS.map((link) =>
-            link.to ? (
+        <div className="hidden items-center gap-1 lg:flex">
+          {NAV_LINKS.map((link) => {
+            const key = link.to ?? link.hash ?? link.label;
+            const isActive = activeKey === key;
+            const sharedClass = `relative rounded-full px-3.5 py-1.5 text-[13.5px] font-normal transition-colors duration-200 ${
+              isActive ? "text-[#F5F6F7]" : "text-[#A0A4AA] hover:text-[#F5F6F7]"
+            }`;
+            return link.to ? (
               <Link
                 key={link.label}
                 to={link.to}
-                className="text-[13.5px] font-normal text-[#A0A4AA] transition-colors duration-200 hover:text-[#F5F6F7]"
+                onClick={() => setActiveKey(link.to!)}
+                className={sharedClass}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="landing-nav-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 -z-10 rounded-full border border-white/[0.1] bg-white/[0.06]"
+                  />
+                )}
                 {link.label}
               </Link>
             ) : (
               <a
                 key={link.label}
                 href={isHome ? link.hash : `/${link.hash}`}
-                className="text-[13.5px] font-normal text-[#A0A4AA] transition-colors duration-200 hover:text-[#F5F6F7]"
+                onClick={(e) => handleSectionClick(e, link.hash!)}
+                className={sharedClass}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="landing-nav-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 -z-10 rounded-full border border-white/[0.1] bg-white/[0.06]"
+                  />
+                )}
                 {link.label}
               </a>
-            ),
-          )}
+            );
+          })}
         </div>
 
         <div className="hidden items-center gap-2 lg:flex">
@@ -207,7 +278,10 @@ export function Navbar() {
                       <motion.a
                         key={link.label}
                         href={isHome ? link.hash : `/${link.hash}`}
-                        onClick={() => setMenuOpen(false)}
+                        onClick={(e) => {
+                          setMenuOpen(false);
+                          handleSectionClick(e, link.hash!);
+                        }}
                         initial={{ opacity: 0, y: -6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}

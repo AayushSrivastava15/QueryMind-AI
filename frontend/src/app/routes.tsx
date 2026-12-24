@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -61,11 +61,24 @@ function PageTransition({ children }: { children: ReactNode }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.14, ease: "easeOut" }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.div>
   );
+}
+
+function NavigationProgressBar({ routeKey }: { routeKey: string }) {
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), 780);
+    return () => window.clearTimeout(timer);
+  }, [routeKey]);
+
+  if (!visible) return null;
+  return <div key={routeKey} className="qm-reload-bar" aria-hidden="true" />;
 }
 
 function RootEntry() {
@@ -117,11 +130,19 @@ export function AppRoutes() {
 
   return (
     <Suspense fallback={<RouteFallback />}>
+      <NavigationProgressBar routeKey={routeKey} />
       <AnimatePresence
         mode="wait"
         initial={false}
         onExitComplete={() => {
-          window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          const scrollContainer = document.querySelector("[data-app-scroll-container]");
+          if (scrollContainer instanceof HTMLElement) {
+            if (!location.hash) {
+              scrollContainer.scrollTo({ top: 0, left: 0, behavior: "instant" });
+            }
+          } else {
+            window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          }
         }}
       >
         <Routes location={location} key={routeKey}>

@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
@@ -475,13 +475,18 @@ export function WorkspacePreview() {
                           aria-selected={active}
                           type="button"
                           onClick={() => setInspectorTab(tab.id)}
-                          className={`shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-[12px] transition-colors ${
-                            active
-                              ? 'border-[#F5F6F7] text-[#F5F6F7]'
-                              : 'border-transparent text-[#737982] hover:text-[#A0A4AA]'
+                          className={`relative shrink-0 px-3 pb-2.5 pt-1 text-[12px] transition-colors ${
+                            active ? 'text-[#F5F6F7]' : 'text-[#737982] hover:text-[#A0A4AA]'
                           }`}
                         >
                           {tab.label}
+                          {active && (
+                            <motion.span
+                              layoutId="workspace-tab-underline"
+                              transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                              className="absolute inset-x-0 bottom-0 h-[2px] bg-[#F5F6F7]"
+                            />
+                          )}
                         </button>
                       );
                     })}

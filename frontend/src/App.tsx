@@ -11,7 +11,7 @@ export function App() {
         <AuthProvider>
           <div className="flex h-screen flex-col overflow-hidden">
             <DesktopTitleBar />
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div data-app-scroll-container className="min-h-0 flex-1 overflow-y-auto scroll-smooth">
               <AppRoutes />
             </div>
           </div>
