@@ -124,6 +124,7 @@ export async function fetchLatestRelease(
   const request = (async (): Promise<ReleaseSnapshot> => {
     const response = await fetch(getReleasesApiUrl(), {
       method: "GET",
+      cache: "no-store",
       headers: {
         Accept: "application/vnd.github+json",
       },
