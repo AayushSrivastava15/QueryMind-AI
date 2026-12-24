@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
           manualChunks(id) {
@@ -40,11 +41,8 @@ export default defineConfig(({ mode }) => {
             if (id.includes("/node_modules/@codemirror/") || id.includes("/node_modules/@lezer/")) {
               return "codemirror";
             }
-            if (id.includes("/node_modules/three/src/renderers/")) {
-              return "three-renderers";
-            }
             if (id.includes("/node_modules/three/")) {
-              return "three-core";
+              return "three";
             }
             if (
               id.includes("/node_modules/@react-three/") ||
