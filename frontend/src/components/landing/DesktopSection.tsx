@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { Check, Cpu, FileCode2, Server } from "lucide-react";
+import { useReleases } from "../../hooks/useReleases";
 import { AppleIcon, QueryMindCubeIcon, WindowsIcon } from "./BrandLogo";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -14,6 +15,9 @@ const CAPABILITIES = [
 ];
 
 export function DesktopSection() {
+  const { release } = useReleases();
+  const winAsset = release?.windows ?? null;
+  const macAsset = release?.macos ?? null;
   return (
     <section
       id="desktop"
@@ -61,23 +65,60 @@ export function DesktopSection() {
             </ul>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link
-                to="/downloads"
-                id="download-windows-btn"
-                className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F5F6F7] px-5 py-2.5 text-[13.5px] font-medium text-[#08090B] transition-colors hover:bg-white"
-              >
-                <WindowsIcon className="h-3.5 w-3.5" />
-                Download for Windows
-              </Link>
-              <Link
-                to="/downloads"
-                id="download-macos-btn"
-                className="inline-flex items-center justify-center gap-2.5 rounded-full border border-white/[0.16] bg-[#14171B]/80 px-5 py-2.5 text-[13.5px] text-[#F5F6F7] backdrop-blur-md transition-colors hover:border-white/[0.28] hover:bg-[#1A1D22]"
-              >
-                <AppleIcon className="h-3.5 w-3.5" />
-                Download for macOS
-              </Link>
+              {winAsset ? (
+                <a
+                  href={winAsset.downloadUrl}
+                  id="download-windows-btn"
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F5F6F7] px-5 py-2.5 text-[13.5px] font-medium text-[#08090B] transition-colors hover:bg-white"
+                >
+                  <WindowsIcon className="h-3.5 w-3.5" />
+                  <span>Download for Windows</span>
+                  <span className="text-[11.5px] font-normal text-[#4B5563]">
+                    {winAsset.sizeFormatted}
+                  </span>
+                </a>
+              ) : (
+                <Link
+                  to="/downloads"
+                  id="download-windows-btn"
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#F5F6F7] px-5 py-2.5 text-[13.5px] font-medium text-[#08090B] transition-colors hover:bg-white"
+                >
+                  <WindowsIcon className="h-3.5 w-3.5" />
+                  Download for Windows
+                </Link>
+              )}
+              {macAsset ? (
+                <a
+                  href={macAsset.downloadUrl}
+                  id="download-macos-btn"
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full border border-white/[0.16] bg-[#14171B]/80 px-5 py-2.5 text-[13.5px] text-[#F5F6F7] backdrop-blur-md transition-colors hover:border-white/[0.28] hover:bg-[#1A1D22]"
+                >
+                  <AppleIcon className="h-3.5 w-3.5" />
+                  <span>Download for macOS</span>
+                  <span className="text-[11.5px] font-normal text-[#A0A4AA]">
+                    {macAsset.sizeFormatted}
+                  </span>
+                </a>
+              ) : (
+                <Link
+                  to="/downloads"
+                  id="download-macos-btn"
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full border border-white/[0.16] bg-[#14171B]/80 px-5 py-2.5 text-[13.5px] text-[#F5F6F7] backdrop-blur-md transition-colors hover:border-white/[0.28] hover:bg-[#1A1D22]"
+                >
+                  <AppleIcon className="h-3.5 w-3.5" />
+                  Download for macOS
+                </Link>
+              )}
             </div>
+            {release?.availability === "available" && release.version ? (
+              <p className="mt-3 text-[12px] text-[#737982]">
+                Latest release{" "}
+                <span className="font-mono text-[#A0A4AA]">{release.version}</span> ·{" "}
+                <Link to="/downloads" className="underline decoration-white/20 underline-offset-2 hover:text-[#F5F6F7]">
+                  View checksums &amp; release notes
+                </Link>
+              </p>
+            ) : null}
           </motion.div>
 
           <motion.div

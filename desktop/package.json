@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis",
+    "dist:win": "electron-builder --win nsis --x64",
     "dist:mac": "electron-builder --mac dmg"
   },
   "devDependencies": {
@@ -17,6 +17,7 @@
   "build": {
     "appId": "com.querymind.desktop",
     "productName": "QueryMind AI",
+    "copyright": "Copyright © 2026 QueryMind AI",
     "files": [
       "main.cjs",
       "preload.cjs",
@@ -42,17 +43,22 @@
           "arch": ["x64"]
         }
       ],
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "QueryMind-AI-Setup-${version}-x64.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "QueryMind AI",
+      "deleteAppDataOnUninstall": false
     },
     "mac": {
       "icon": "icon.png",
       "category": "public.app-category.developer-tools",
-      "target": ["dmg"]
+      "target": ["dmg"],
+      "artifactName": "QueryMind-AI-${version}-${arch}.${ext}"
     }
   }
 }
