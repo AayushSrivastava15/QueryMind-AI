@@ -143,7 +143,7 @@ export function AppRoutes() {
   }, []);
 
   return (
-    <div className={isOrbitalDark ? "min-h-full bg-[#08090B]" : "min-h-full bg-[var(--qm-bg)]"}>
+    <div className={isOrbitalDark ? "h-full bg-[#08090B]" : "h-full bg-[var(--qm-bg)]"}>
       <Suspense fallback={<RouteFallback dark={isOrbitalDark} />}>
         <NavigationProgressBar routeKey={routeKey} />
         <AnimatePresence

@@ -589,7 +589,7 @@ export function WorkspacesPage() {
             </Button>
           </Card>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,330px),1fr))] gap-4">
             {filteredWorkspaces.map((workspace) => (
               <Card
                 key={workspace.id}
