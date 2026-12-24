@@ -200,16 +200,6 @@ export function DesktopTitleBar() {
                   className={menuItemClass}
                   onClick={() => {
                     setOpenMenu(null);
-                    navigate("/status");
-                  }}
-                >
-                  System Status
-                </button>
-                <button
-                  type="button"
-                  className={menuItemClass}
-                  onClick={() => {
-                    setOpenMenu(null);
                     navigate("/settings?tab=shortcuts");
                   }}
                 >

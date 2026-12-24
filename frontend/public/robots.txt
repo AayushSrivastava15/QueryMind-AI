@@ -4,5 +4,6 @@ Allow: /features
 Allow: /downloads
 Disallow: /workspaces
 Disallow: /settings
-
-Sitemap: /sitemap.xml
+Disallow: /login
+Disallow: /register
+Disallow: /api/

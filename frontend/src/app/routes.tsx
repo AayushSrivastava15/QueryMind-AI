@@ -31,11 +31,6 @@ const SettingsPage = lazy(() =>
     default: m.SettingsPage,
   })),
 );
-const FoundationHomePage = lazy(() =>
-  import("../features/foundation/FoundationHomePage").then((m) => ({
-    default: m.FoundationHomePage,
-  })),
-);
 const NotFoundPage = lazy(() =>
   import("../features/foundation/NotFoundPage").then((m) => ({
     default: m.NotFoundPage,
@@ -232,14 +227,6 @@ export function AppRoutes() {
             }
           />
           <Route element={<AppLayout />}>
-            <Route
-              path="/status"
-              element={
-                <PageTransition>
-                  <FoundationHomePage />
-                </PageTransition>
-              }
-            />
             <Route
               path="*"
               element={

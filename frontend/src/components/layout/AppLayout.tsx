@@ -9,8 +9,8 @@ export function AppLayout() {
             QueryMind AI
           </Link>
           <nav className="app-nav" aria-label="Primary navigation">
-            <Link to="/" className="app-nav__link">
-              Foundation Status
+            <Link to="/workspaces" className="app-nav__link">
+              Workspaces
             </Link>
           </nav>
         </div>

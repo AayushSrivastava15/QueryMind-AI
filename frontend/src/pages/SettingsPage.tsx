@@ -20,7 +20,6 @@ import {
   PanelLeftOpen,
   Pencil,
   Plus,
-  Server,
   ShieldCheck,
   Sun,
   Terminal,
@@ -349,13 +348,6 @@ export function SettingsPage() {
           >
             <LayoutGrid className="h-4 w-4 text-[var(--qm-text-muted)]" />
             Workspaces
-          </Link>
-          <Link
-            to="/status"
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-          >
-            <Server className="h-4 w-4 text-[var(--qm-text-muted)]" />
-            System Status
           </Link>
         </div>
       </div>
