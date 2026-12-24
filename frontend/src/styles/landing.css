@@ -141,6 +141,35 @@
   animation: qm-card-border-sweep 5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* Animated orbital logo rings for Downloads hero CTA */
+@keyframes qm-orbit-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes qm-orbit-spin-reverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.qm-landing .download-orbit-spin {
+  animation: qm-orbit-spin 16s linear infinite;
+  transform-origin: center;
+}
+
+.qm-landing .download-orbit-spin-reverse {
+  animation: qm-orbit-spin-reverse 22s linear infinite;
+  transform-origin: center;
+}
+
 @keyframes qm-reload-sweep {
   0% {
     transform: translateX(-100%) scaleX(0.35);
