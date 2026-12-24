@@ -613,10 +613,10 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
   const strength = mode === "signup" ? getPasswordStrength(password) : null;
 
   return (
-    <div className="qm-landing relative min-h-screen overflow-hidden bg-[#08090B] text-[#F5F6F7] selection:bg-white/20 selection:text-white">
+    <div className="qm-landing relative h-full overflow-hidden bg-[#08090B] text-[#F5F6F7] selection:bg-white/20 selection:text-white">
       <NeonEdgeArches />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+      <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
         <header className="flex items-center justify-between">
           {!isDesktopApp ? (
             <Link
@@ -638,13 +638,13 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
           </div>
         </header>
 
-        <div className="my-auto grid items-center gap-10 py-8 lg:grid-cols-12 lg:gap-14">
+        <div className="my-auto grid items-center gap-6 py-2 lg:grid-cols-12 lg:gap-12 lg:py-3">
           {/* Left brand & orbital value panel */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.5, ease: EASE }}
-            className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-8"
+            className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-5"
           >
             <div className="w-fit">
               <QueryMindLogo />
@@ -667,7 +667,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
               </p>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {AUTH_HIGHLIGHTS.map((item, idx) => {
                 const Icon = item.icon;
                 return (
@@ -676,7 +676,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                     initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, delay: 0.1 + idx * 0.08, ease: EASE }}
-                    className="glass-chip flex items-start gap-3.5 rounded-2xl p-4"
+                    className="glass-chip flex items-start gap-3 rounded-2xl p-3.5"
                   >
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.14] bg-white/[0.05] text-sky-200">
                       <Icon className="h-4 w-4" />
@@ -706,7 +706,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                   "linear-gradient(155deg, rgba(125,211,252,0.34) 0%, rgba(255,255,255,0.12) 32%, rgba(255,255,255,0.05) 68%, rgba(165,180,252,0.32) 100%)",
               }}
             >
-              <div className="relative min-h-[540px] overflow-hidden rounded-[25px] bg-[#0D0F14]/95 p-6 backdrop-blur-2xl sm:p-8">
+              <div className="relative overflow-hidden rounded-[25px] bg-[#0D0F14]/95 p-5 backdrop-blur-2xl sm:p-6">
                 {/* Animated top neon sheen sweeping smoothly across the edge */}
                 <div
                   aria-hidden="true"
