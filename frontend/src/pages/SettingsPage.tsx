@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   Check,
+  Code2,
   Copy,
   KeyRound,
   Keyboard,
@@ -17,9 +18,13 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
+  Plus,
   Server,
   ShieldCheck,
   Sun,
+  Terminal,
+  Trash2,
   Type,
   User as UserIcon,
   X,
@@ -38,6 +43,12 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Select } from "../components/ui/select";
 import { useAuth } from "../features/auth/AuthContext";
+import {
+  formatKeyboardEventShortcut,
+  useMacros,
+  type MacroTarget,
+  type UserMacro,
+} from "../hooks/useMacros";
 import { listWorkspaces } from "../services/workspaceApi";
 import type { ByokCredentialDto, WorkspaceDto } from "../types/api";
 
@@ -172,6 +183,15 @@ export function SettingsPage() {
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [keyCountHint, setKeyCountHint] = useState<number | null>(null);
   const [copiedAccountId, setCopiedAccountId] = useState(false);
+  const { macros, addMacro, updateMacro, deleteMacro } = useMacros();
+  const [macroFormOpen, setMacroFormOpen] = useState(false);
+  const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
+  const [macroName, setMacroName] = useState("");
+  const [macroShortcut, setMacroShortcut] = useState("");
+  const [macroTarget, setMacroTarget] = useState<MacroTarget>("prompt");
+  const [macroContent, setMacroContent] = useState("");
+  const [macroRecording, setMacroRecording] = useState(false);
+  const [macroError, setMacroError] = useState<string | null>(null);
 
   const modKey = isMacPlatform() ? "Cmd" : "Ctrl";
 
@@ -744,54 +764,400 @@ export function SettingsPage() {
                 ) : null}
 
                 {activeSection === "shortcuts" ? (
-                  <Card className="p-6">
-                    <div className="mb-4 flex items-center gap-2.5">
-                      <Keyboard className="h-4 w-4 text-[var(--qm-accent)]" />
-                      <div>
-                        <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                          Shortcuts Reference
-                        </h2>
-                        <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                          Navigate faster across Workspaces, Settings, and Query Studio.
-                        </p>
+                  <>
+                    <Card className="p-6">
+                      <div className="mb-4 flex items-center gap-2.5">
+                        <Keyboard className="h-4 w-4 text-[var(--qm-accent)]" />
+                        <div>
+                          <h2 className="text-base font-semibold text-[var(--qm-text)]">
+                            Shortcuts Reference
+                          </h2>
+                          <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
+                            Navigate faster across Workspaces, Settings, and Query Studio.
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="divide-y divide-[var(--qm-border)] text-sm">
-                      <div className="flex items-center justify-between py-3">
-                        <span className="text-[var(--qm-text-secondary)]">
-                          Open Command Palette
-                        </span>
-                        <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                          {modKey} + K
-                        </kbd>
+                      <div className="space-y-5">
+                        <div>
+                          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
+                            Navigation &amp; Palette
+                          </p>
+                          <div className="divide-y divide-[var(--qm-border)] text-sm">
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Open Command Palette
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                {modKey} + K
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Open Account &amp; Settings
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                Alt + ,
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Toggle Light / Dark Theme
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                Alt + Shift + D
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Close active modal or palette
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                Esc
+                              </kbd>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
+                            Query Studio
+                          </p>
+                          <div className="divide-y divide-[var(--qm-border)] text-sm">
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Focus NL-to-SQL prompt composer
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                {modKey} + /
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Toggle left sidebar
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                {modKey} + B
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Start New Chat Session
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                Alt + N
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Submit NL-to-SQL prompt
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                Enter
+                              </kbd>
+                            </div>
+                            <div className="flex items-center justify-between py-2.5">
+                              <span className="text-[var(--qm-text-secondary)]">
+                                Insert newline in prompt composer
+                              </span>
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
+                                Shift + Enter
+                              </kbd>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between py-3">
-                        <span className="text-[var(--qm-text-secondary)]">
-                          Submit NL-to-SQL prompt in Studio
-                        </span>
-                        <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                          Enter
-                        </kbd>
+                    </Card>
+
+                    <Card className="p-6">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <Terminal className="h-4 w-4 text-[var(--qm-accent)]" />
+                          <div>
+                            <h2 className="text-base font-semibold text-[var(--qm-text)]">
+                              Custom Macros
+                            </h2>
+                            <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
+                              Save reusable prompt or SQL templates and run them from{" "}
+                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--qm-text)]">
+                                {modKey} + K
+                              </kbd>{" "}
+                              or your custom shortcut.
+                            </p>
+                          </div>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setEditingMacroId(null);
+                            setMacroName("");
+                            setMacroShortcut("");
+                            setMacroTarget("prompt");
+                            setMacroContent("");
+                            setMacroError(null);
+                            setMacroFormOpen(true);
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add Macro
+                        </Button>
                       </div>
-                      <div className="flex items-center justify-between py-3">
-                        <span className="text-[var(--qm-text-secondary)]">
-                          Insert newline in SQL prompt composer
-                        </span>
-                        <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                          Shift + Enter
-                        </kbd>
-                      </div>
-                      <div className="flex items-center justify-between py-3">
-                        <span className="text-[var(--qm-text-secondary)]">
-                          Close active modal or palette
-                        </span>
-                        <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                          Esc
-                        </kbd>
-                      </div>
-                    </div>
-                  </Card>
+
+                      <AnimatePresence initial={false}>
+                        {macroFormOpen ? (
+                          <motion.form
+                            key="macro-editor"
+                            initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                            transition={{ duration: 0.16, ease: "easeOut" }}
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              setMacroError(null);
+                              if (!macroName.trim()) {
+                                setMacroError("Macro name is required.");
+                                return;
+                              }
+                              if (!macroContent.trim()) {
+                                setMacroError("Macro template content is required.");
+                                return;
+                              }
+                              if (editingMacroId) {
+                                updateMacro(editingMacroId, {
+                                  name: macroName,
+                                  shortcut: macroShortcut,
+                                  target: macroTarget,
+                                  content: macroContent,
+                                });
+                              } else {
+                                addMacro({
+                                  name: macroName,
+                                  shortcut: macroShortcut,
+                                  target: macroTarget,
+                                  content: macroContent,
+                                });
+                              }
+                              setMacroFormOpen(false);
+                              setEditingMacroId(null);
+                              setMacroRecording(false);
+                            }}
+                            className="mb-5 space-y-3.5 rounded-xl border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]/55 p-4"
+                          >
+                            {macroError ? (
+                              <p
+                                role="alert"
+                                className="rounded-lg border border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] px-3 py-2 text-xs text-[var(--qm-error)]"
+                              >
+                                {macroError}
+                              </p>
+                            ) : null}
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label
+                                  htmlFor="macro-name"
+                                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                                >
+                                  Macro name
+                                </label>
+                                <input
+                                  id="macro-name"
+                                  type="text"
+                                  value={macroName}
+                                  onChange={(e) => setMacroName(e.target.value)}
+                                  placeholder="Top 25 recent rows"
+                                  className="qm-input px-3 py-1.5"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="macro-shortcut"
+                                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                                >
+                                  Shortcut (optional)
+                                </label>
+                                <input
+                                  id="macro-shortcut"
+                                  type="text"
+                                  readOnly={macroRecording}
+                                  value={macroRecording ? "Press keys (e.g. Alt+1)..." : macroShortcut}
+                                  onFocus={() => setMacroRecording(true)}
+                                  onBlur={() => setMacroRecording(false)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Escape") {
+                                      setMacroRecording(false);
+                                      e.currentTarget.blur();
+                                      return;
+                                    }
+                                    if (e.key === "Backspace" || e.key === "Delete") {
+                                      e.preventDefault();
+                                      setMacroShortcut("");
+                                      return;
+                                    }
+                                    const combo = formatKeyboardEventShortcut(e.nativeEvent);
+                                    if (combo) {
+                                      e.preventDefault();
+                                      setMacroShortcut(combo);
+                                      setMacroRecording(false);
+                                      e.currentTarget.blur();
+                                    }
+                                  }}
+                                  placeholder="Click & press e.g. Alt+1"
+                                  className="qm-input px-3 py-1.5 font-mono text-xs"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <span className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]">
+                                Insert target
+                              </span>
+                              <div className="inline-grid grid-cols-2 gap-1 rounded-full border border-[var(--qm-border)] bg-[var(--qm-surface)] p-1">
+                                {(
+                                  [
+                                    { value: "prompt", label: "Prompt Composer" },
+                                    { value: "sql", label: "New SQL Tab" },
+                                  ] as const
+                                ).map((opt) => {
+                                  const active = macroTarget === opt.value;
+                                  return (
+                                    <button
+                                      key={opt.value}
+                                      type="button"
+                                      onClick={() => setMacroTarget(opt.value)}
+                                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                                        active
+                                          ? "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] shadow-sm ring-1 ring-[var(--qm-border)]"
+                                          : "text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)]"
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="macro-content"
+                                className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                              >
+                                {macroTarget === "sql" ? "SQL template" : "Prompt template"}
+                              </label>
+                              <textarea
+                                id="macro-content"
+                                rows={3}
+                                value={macroContent}
+                                onChange={(e) => setMacroContent(e.target.value)}
+                                placeholder={
+                                  macroTarget === "sql"
+                                    ? "SELECT * FROM table_name FETCH FIRST 25 ROWS ONLY"
+                                    : "Show the 25 most recent records grouped by status"
+                                }
+                                className="qm-input p-3 font-mono text-xs"
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setMacroFormOpen(false);
+                                  setEditingMacroId(null);
+                                  setMacroRecording(false);
+                                  setMacroError(null);
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                              <Button type="submit" variant="primary" size="sm">
+                                {editingMacroId ? "Save Macro" : "Create Macro"}
+                              </Button>
+                            </div>
+                          </motion.form>
+                        ) : null}
+                      </AnimatePresence>
+
+                      {macros.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-[var(--qm-border)] px-4 py-7 text-center">
+                          <p className="text-sm font-medium text-[var(--qm-text)]">
+                            No custom macros yet
+                          </p>
+                          <p className="mt-1 text-xs text-[var(--qm-text-secondary)]">
+                            Add reusable prompts or SQL snippets to trigger them in one keystroke
+                            inside Query Studio.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-[var(--qm-border)]">
+                          {macros.map((macro: UserMacro) => (
+                            <div
+                              key={macro.id}
+                              className="flex flex-wrap items-center justify-between gap-3 py-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  {macro.target === "sql" ? (
+                                    <Code2 className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
+                                  ) : (
+                                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
+                                  )}
+                                  <span className="truncate text-sm font-medium text-[var(--qm-text)]">
+                                    {macro.name}
+                                  </span>
+                                  <Badge variant="default">
+                                    {macro.target === "sql" ? "SQL Tab" : "Prompt"}
+                                  </Badge>
+                                </div>
+                                <p className="mt-1 truncate font-mono text-xs text-[var(--qm-text-muted)]">
+                                  {macro.content}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {macro.shortcut ? (
+                                  <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2 py-0.5 font-mono text-xs text-[var(--qm-text)]">
+                                    {macro.shortcut}
+                                  </kbd>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  aria-label={`Edit macro ${macro.name}`}
+                                  onClick={() => {
+                                    setEditingMacroId(macro.id);
+                                    setMacroName(macro.name);
+                                    setMacroShortcut(macro.shortcut);
+                                    setMacroTarget(macro.target);
+                                    setMacroContent(macro.content);
+                                    setMacroError(null);
+                                    setMacroFormOpen(true);
+                                  }}
+                                  className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-bg-secondary)] hover:text-[var(--qm-text)] cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete macro ${macro.name}`}
+                                  onClick={() => deleteMacro(macro.id)}
+                                  className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-error-soft)] hover:text-[var(--qm-error)] cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  </>
                 ) : null}
               </motion.div>
             </AnimatePresence>

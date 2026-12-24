@@ -9,7 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
@@ -64,6 +64,8 @@ import { QueryMindLogo } from "../components/brand/QueryMindLogo";
 import { ResizableSplitter } from "../components/sql-workspace/ResizableSplitter";
 import { ByokVaultDialog } from "../components/studio/ByokVaultDialog";
 import { useSqlWorkspaceState } from "../features/sql-workspace/useSqlWorkspaceState";
+import { useTheme } from "../components/theme/ThemeProvider";
+import { matchesShortcut, useMacros, type UserMacro } from "../hooks/useMacros";
 
 const SqlWorkspacePanel = lazy(() =>
   import("../components/sql-workspace/SqlWorkspacePanel").then((m) => ({
@@ -136,6 +138,9 @@ const SIDEBAR_WIDE_STORAGE_KEY = "qm-studio-sidebar-wide";
 
 export function WorkspaceStudioPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const navigate = useNavigate();
+  const { resolvedTheme, setPreference } = useTheme();
+  const { macros } = useMacros();
   const { getIdToken } = useAuth();
   const prefersReducedMotion = useReducedMotion();
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -367,17 +372,94 @@ export function WorkspaceStudioPage() {
     }
   }, []);
 
-  // Global Cmd/Ctrl+K command palette shortcut
+  const handleFocusPrompt = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      promptInputRef.current?.focus();
+    });
+  }, []);
+
+  const handleRunMacro = useCallback(
+    (macro: UserMacro) => {
+      if (macro.target === "sql") {
+        sqlWs.openSqlInWorkspace(macro.content, "new_tab", {
+          title: macro.name.slice(0, 32),
+          connectionId: activeConnection?.id,
+        });
+      } else {
+        setPromptInput((prev) =>
+          prev.trim() ? `${prev.trimEnd()}\n${macro.content}` : macro.content,
+        );
+        handleFocusPrompt();
+      }
+    },
+    [sqlWs, activeConnection?.id, handleFocusPrompt],
+  );
+
+  // Global keyboard shortcuts & custom user macros
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      const mod = event.metaKey || event.ctrlKey;
+      const lower = event.key.toLowerCase();
+
+      if (mod && lower === "k") {
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (mod && event.key === "/") {
+        event.preventDefault();
+        handleFocusPrompt();
+        return;
+      }
+
+      if (mod && lower === "b") {
+        event.preventDefault();
+        toggleDesktopSidebar(!desktopSidebarOpen);
+        return;
+      }
+
+      if (event.altKey && !mod && !event.shiftKey && lower === "n" && activeConnection) {
+        event.preventDefault();
+        handleNewChat();
+        return;
+      }
+
+      if (event.altKey && event.shiftKey && !mod && lower === "d") {
+        event.preventDefault();
+        setPreference(resolvedTheme === "dark" ? "light" : "dark");
+        return;
+      }
+
+      if (event.altKey && !mod && !event.shiftKey && event.key === ",") {
+        event.preventDefault();
+        navigate("/settings");
+        return;
+      }
+
+      if (paletteOpen) return;
+      for (const macro of macros) {
+        if (macro.shortcut && matchesShortcut(event, macro.shortcut)) {
+          event.preventDefault();
+          handleRunMacro(macro);
+          return;
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [
+    handleFocusPrompt,
+    toggleDesktopSidebar,
+    desktopSidebarOpen,
+    activeConnection,
+    setPreference,
+    resolvedTheme,
+    navigate,
+    paletteOpen,
+    macros,
+    handleRunMacro,
+  ]);
 
   const filteredTables = useMemo(() => {
     if (!schema) return [];
@@ -3438,6 +3520,9 @@ export function WorkspaceStudioPage() {
         connections={connections}
         onSelectConnection={selectConnection}
         onNewChat={activeConnection ? handleNewChat : undefined}
+        onToggleSidebar={() => toggleDesktopSidebar(!desktopSidebarOpen)}
+        onFocusPrompt={activeConnection ? handleFocusPrompt : undefined}
+        onRunMacro={handleRunMacro}
       />
 
       {/* Create / Edit Connection Dialog */}
