@@ -347,6 +347,104 @@
   animation: qm-trail-node-pulse 6.8s ease-in-out 1.15s infinite;
 }
 
+/* Security vault & workflow signal animations */
+@keyframes qm-vault-trace {
+  0% {
+    stroke-dashoffset: 1000;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes qm-vault-trace-reverse {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 1000;
+  }
+}
+
+@keyframes qm-rail-glide {
+  0% {
+    stroke-dashoffset: 1000;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -180;
+    opacity: 0;
+  }
+}
+
+@keyframes qm-rail-glide-reverse {
+  0% {
+    stroke-dashoffset: -180;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: 1000;
+    opacity: 0;
+  }
+}
+
+@keyframes qm-monolith-breathe {
+  0%, 100% {
+    opacity: 0.14;
+    transform: translateY(-50%) scale(1);
+  }
+  50% {
+    opacity: 0.22;
+    transform: translateY(-50%) scale(1.025);
+  }
+}
+
+.qm-landing .security-vault-outer {
+  stroke-dasharray: 180 820;
+  animation: qm-vault-trace 11s linear infinite;
+}
+
+.qm-landing .security-vault-inner {
+  stroke-dasharray: 150 850;
+  animation: qm-vault-trace-reverse 9s linear infinite;
+}
+
+.qm-landing .security-rail-pulse {
+  stroke-dasharray: 140 1040;
+  animation: qm-rail-glide 8.5s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.qm-landing .security-rail-pulse-delay {
+  stroke-dasharray: 120 1060;
+  animation: qm-rail-glide-reverse 10.5s cubic-bezier(0.37, 0, 0.63, 1) 1.4s infinite;
+}
+
+.qm-landing .security-rail-pulse-slow {
+  stroke-dasharray: 140 1040;
+  animation: qm-rail-glide 9.8s cubic-bezier(0.37, 0, 0.63, 1) 3.1s infinite;
+}
+
+.qm-landing .security-monolith-breathe {
+  animation: qm-monolith-breathe 8.5s ease-in-out infinite;
+}
+
+.qm-landing .workflow-signal-beam {
+  stroke-dasharray: 160 1020;
+  animation: qm-rail-glide 6.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qm-reload-bar {
     display: none;
