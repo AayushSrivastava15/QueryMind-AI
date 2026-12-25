@@ -1,0 +1,17 @@
+target/
+.mvn/
+mvnw.cmd
+.env
+.env.*
+!.env.example
+*.log
+.git
+.gitignore
+.idea
+*.iml
+*.zip
+wallet/
+Wallet_*/
+*firebase-adminsdk*.json
+secret/
+secrets/
