@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
+  AlertCircle,
   ArrowRight,
   Bookmark,
   Check,
@@ -14,23 +15,29 @@ import { Badge } from "../components/ui/badge";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Select } from "../components/ui/select";
+import { Skeleton } from "../components/ui/skeleton";
 import { useAuth } from "../features/auth/AuthContext";
 import {
-  deleteSavedQueryItem,
-  listSavedQueries,
   readWorkspaceSqlTabs,
-  saveQueryItem,
   setLastWorkspaceId,
   type PersistedStudioTabSummary,
-  type SavedQueryItem,
 } from "../lib/workspacePrefs";
+import {
+  createSavedQueryApi,
+  deleteSavedQueryApi,
+  listSavedQueriesApi,
+  updateSavedQueryApi,
+} from "../services/studioApi";
 import { listWorkspaces } from "../services/workspaceApi";
-import type { DatabaseEngine, WorkspaceDto } from "../types/api";
+import type { DatabaseEngine, SavedQueryDto, WorkspaceDto } from "../types/api";
 
 export function SavedQueriesPage() {
   const { getIdToken } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
-  const [saved, setSaved] = useState<SavedQueryItem[]>(() => listSavedQueries());
+  const [saved, setSaved] = useState<SavedQueryDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -41,15 +48,23 @@ export function SavedQueriesPage() {
 
   useEffect(() => {
     void (async () => {
+      setLoading(true);
+      setError(null);
       try {
         const token = await getIdToken();
-        const items = await listWorkspaces(token);
-        setWorkspaces(items);
-        if (items.length > 0 && !workspaceId) {
-          setWorkspaceId(items[0].id);
+        const [wsList, queries] = await Promise.all([
+          listWorkspaces(token),
+          listSavedQueriesApi(token),
+        ]);
+        setWorkspaces(wsList);
+        setSaved(queries);
+        if (wsList.length > 0 && !workspaceId) {
+          setWorkspaceId(wsList[0].id);
         }
-      } catch {
-        // non-fatal
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Unable to load saved queries.");
+      } finally {
+        setLoading(false);
       }
     })();
   }, [getIdToken]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,21 +89,46 @@ export function SavedQueriesPage() {
     }
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim() || !sql.trim()) return;
-    const next = saveQueryItem({
-      id: editingId ?? undefined,
-      name,
-      sql,
-      engine,
-      workspaceId,
-    });
-    setSaved(next);
-    setFormOpen(false);
-    setEditingId(null);
-    setName("");
-    setSql("");
+    if (!name.trim() || !sql.trim() || !workspaceId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const token = await getIdToken();
+      const payload = {
+        name: name.trim(),
+        sql: sql.trim(),
+        engine,
+        workspaceId,
+      };
+      if (editingId) {
+        const updated = await updateSavedQueryApi(token, editingId, payload);
+        setSaved((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+      } else {
+        const created = await createSavedQueryApi(token, payload);
+        setSaved((prev) => [created, ...prev]);
+      }
+      setFormOpen(false);
+      setEditingId(null);
+      setName("");
+      setSql("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save query.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setError(null);
+    try {
+      const token = await getIdToken();
+      await deleteSavedQueryApi(token, id);
+      setSaved((prev) => prev.filter((q) => q.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete saved query.");
+    }
   };
 
   return (
@@ -99,6 +139,7 @@ export function SavedQueriesPage() {
         <Button
           variant="primary"
           size="sm"
+          disabled={workspaces.length === 0}
           onClick={() => {
             setEditingId(null);
             setName("");
@@ -116,13 +157,23 @@ export function SavedQueriesPage() {
           Saved Queries
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--qm-text-secondary)]">
-          Reusable SQL templates stored locally in this browser alongside active Query Studio tabs.
+          Reusable SQL templates synced across devices alongside your active Query Studio tabs.
         </p>
       </div>
 
+      {error ? (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2 rounded-lg border border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] p-3 text-xs text-[var(--qm-error)]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
       {formOpen ? (
         <Card className="mb-6 p-5">
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
             <h2 className="text-sm font-semibold text-[var(--qm-text)]">
               {editingId ? "Edit Saved Query" : "Save SQL Query"}
             </h2>
@@ -163,7 +214,7 @@ export function SavedQueriesPage() {
                   options={
                     workspaces.length > 0
                       ? workspaces.map((w) => ({ value: w.id, label: w.name }))
-                      : [{ value: "", label: "Any workspace" }]
+                      : [{ value: "", label: "No workspace" }]
                   }
                 />
               </div>
@@ -185,8 +236,8 @@ export function SavedQueriesPage() {
               <Button variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" size="sm">
-                Save Query
+              <Button type="submit" variant="primary" size="sm" disabled={saving}>
+                {saving ? "Saving…" : "Save Query"}
               </Button>
             </div>
           </form>
@@ -197,12 +248,17 @@ export function SavedQueriesPage() {
         <h2 className="mb-3 text-sm font-semibold text-[var(--qm-text)]">
           Saved Library ({saved.length})
         </h2>
-        {saved.length === 0 ? (
+        {loading ? (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
+          </div>
+        ) : saved.length === 0 ? (
           <Card className="py-10 text-center">
             <Bookmark className="mx-auto mb-2.5 h-6 w-6 text-[var(--qm-text-muted)]" />
             <p className="text-sm font-medium text-[var(--qm-text)]">No saved queries yet</p>
             <p className="mt-1 text-xs text-[var(--qm-text-secondary)]">
-              Save frequently used SQL statements for quick reuse in Query Studio.
+              Save frequently used SQL statements for cross-device reuse in Query Studio.
             </p>
           </Card>
         ) : (
@@ -253,7 +309,7 @@ export function SavedQueriesPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setSaved(deleteSavedQueryItem(item.id))}
+                      onClick={() => void handleDelete(item.id)}
                       className="text-[var(--qm-error)] hover:bg-[var(--qm-error-soft)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -279,7 +335,7 @@ export function SavedQueriesPage() {
 
       <section>
         <h2 className="mb-3 text-sm font-semibold text-[var(--qm-text)]">
-          Persisted Studio SQL Tabs ({studioTabs.length})
+          Open Studio SQL Tabs ({studioTabs.length})
         </h2>
         {studioTabs.length === 0 ? (
           <Card className="py-8 text-center text-xs text-[var(--qm-text-muted)]">

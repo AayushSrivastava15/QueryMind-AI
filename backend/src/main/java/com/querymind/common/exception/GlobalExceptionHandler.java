@@ -15,6 +15,7 @@ import com.querymind.execution.ApprovalNotFoundException;
 import com.querymind.query.QuerySessionConflictException;
 import com.querymind.query.QuerySessionNotFoundException;
 import com.querymind.results.ResultBufferExpiredException;
+import com.querymind.savedquery.SavedQueryNotFoundException;
 import com.querymind.workspace.WorkspaceAccessDeniedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -148,6 +149,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildError(ex.httpStatus(), ex.errorCode(), ex.getMessage(), null, request);
+    }
+
+    @ExceptionHandler(SavedQueryNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSavedQueryNotFound(
+            SavedQueryNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        return buildError(HttpStatus.NOT_FOUND, "SAVED_QUERY_NOT_FOUND", ex.getMessage(), null, request);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

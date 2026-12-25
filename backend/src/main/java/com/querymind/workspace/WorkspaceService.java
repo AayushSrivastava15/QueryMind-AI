@@ -15,6 +15,7 @@ import org.springframework.util.StringUtils;
 public class WorkspaceService {
 
     private static final String DEFAULT_AI_MODE = "QUERYMIND_API";
+    private static final String DEFAULT_ENVIRONMENT = "Development";
 
     private final WorkspaceRepository workspaceRepository;
     private final AuditService auditService;
@@ -49,8 +50,11 @@ public class WorkspaceService {
         String aiMode = StringUtils.hasText(request.aiModePreference())
                 ? request.aiModePreference()
                 : DEFAULT_AI_MODE;
+        String environment = StringUtils.hasText(request.environment())
+                ? request.environment()
+                : DEFAULT_ENVIRONMENT;
         WorkspaceEntity created = workspaceRepository.save(
-                new WorkspaceEntity(ctx.userId(), request.name().trim(), aiMode)
+                new WorkspaceEntity(ctx.userId(), request.name().trim(), aiMode, environment)
         );
         auditService.recordEvent(
                 created.getId(),
@@ -75,6 +79,9 @@ public class WorkspaceService {
         entity.setName(request.name().trim());
         if (StringUtils.hasText(request.aiModePreference())) {
             entity.setAiModePreference(request.aiModePreference());
+        }
+        if (StringUtils.hasText(request.environment())) {
+            entity.setEnvironment(request.environment());
         }
         WorkspaceEntity saved = workspaceRepository.save(entity);
         auditService.recordEvent(

@@ -13,6 +13,12 @@ public record CreateWorkspaceRequest(
         String name,
 
         @Pattern(regexp = "QUERYMIND_API|BYOK", message = "aiModePreference must be QUERYMIND_API or BYOK.")
-        String aiModePreference
+        String aiModePreference,
+
+        @Pattern(regexp = "Development|Staging|Production", message = "environment must be Development, Staging, or Production.")
+        String environment
 ) {
+    public CreateWorkspaceRequest(String name, String aiModePreference) {
+        this(name, aiModePreference, null);
+    }
 }

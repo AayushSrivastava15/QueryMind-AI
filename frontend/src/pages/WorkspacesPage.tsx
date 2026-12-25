@@ -354,9 +354,11 @@ export function WorkspacesPage() {
   }, [loadWorkspaces]);
 
   const getEnv = useCallback(
-    (workspaceId: string): WorkspaceEnvironment =>
-      envMap[workspaceId] ?? getUserPreferences().defaultEnvironment,
-    [envMap],
+    (workspaceId: string): WorkspaceEnvironment => {
+      const serverEnv = workspaces.find((w) => w.id === workspaceId)?.environment;
+      return serverEnv ?? envMap[workspaceId] ?? getUserPreferences().defaultEnvironment;
+    },
+    [workspaces, envMap],
   );
 
   const stats = useMemo(() => {
@@ -537,18 +539,20 @@ export function WorkspacesPage() {
         const updated = await updateWorkspace(token, editing.id, {
           name: trimmedName,
           aiModePreference: aiModeInput,
+          environment: envInput,
         });
         setWorkspaces((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item)),
         );
-        setEnvMap(setWorkspaceEnvironment(updated.id, envInput));
+        setEnvMap(setWorkspaceEnvironment(updated.id, updated.environment ?? envInput));
       } else {
         const created = await createWorkspace(token, {
           name: trimmedName,
           aiModePreference: aiModeInput,
+          environment: envInput,
         });
         setWorkspaces((prev) => [...prev, created]);
-        setEnvMap(setWorkspaceEnvironment(created.id, envInput));
+        setEnvMap(setWorkspaceEnvironment(created.id, created.environment ?? envInput));
       }
       setFormOpen(false);
     } catch (err) {

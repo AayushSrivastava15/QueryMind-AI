@@ -14,5 +14,7 @@ public interface ByokCredentialRepository extends JpaRepository<ByokCredentialEn
 
     List<ByokCredentialEntity> findAllByWorkspaceIdAndActive(String workspaceId, int active);
 
+    List<ByokCredentialEntity> findAllByOwnerUserId(String ownerUserId);
+
     long countByWorkspaceIdAndStatus(String workspaceId, String status);
 }

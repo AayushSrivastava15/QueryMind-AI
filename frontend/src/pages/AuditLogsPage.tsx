@@ -6,32 +6,37 @@ import { Card } from "../components/ui/card";
 import { Select } from "../components/ui/select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAuth } from "../features/auth/AuthContext";
-import {
-  fetchByokKeyHistory,
-  listByokKeys,
-  listConnections,
-} from "../services/studioApi";
+import { listAuditEvents } from "../services/studioApi";
 import { listWorkspaces } from "../services/workspaceApi";
-import type { WorkspaceDto } from "../types/api";
+import type { AuditEventDto, WorkspaceDto } from "../types/api";
 
-interface AuditRow {
-  id: string;
-  workspaceId: string;
-  workspaceName: string;
-  eventType: string;
-  outcome: "SUCCEEDED" | "FAILED" | "INFO";
-  detail: string;
-  createdAt: string;
+function formatEventDetail(ev: AuditEventDto): string {
+  const parts: string[] = [];
+  if (ev.connectionEngine) parts.push(ev.connectionEngine);
+  if (ev.connectionLabel) parts.push(ev.connectionLabel);
+  if (ev.detailsJson) {
+    try {
+      const parsed = JSON.parse(ev.detailsJson) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (v !== null && v !== undefined && String(v).trim() !== "") {
+          parts.push(`${k}: ${String(v)}`);
+        }
+      }
+    } catch {
+      parts.push(ev.detailsJson);
+    }
+  }
+  return parts.length > 0 ? parts.join(" · ") : `trace ${ev.traceId ?? "n/a"}`;
 }
 
 export function AuditLogsPage() {
   const { getIdToken } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
-  const [rows, setRows] = useState<AuditRow[]>([]);
+  const [events, setEvents] = useState<AuditEventDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [wsFilter, setWsFilter] = useState("ALL");
-  const [outcomeFilter, setOutcomeFilter] = useState<"ALL" | "SUCCEEDED" | "FAILED" | "INFO">("ALL");
+  const [outcomeFilter, setOutcomeFilter] = useState("ALL");
 
   useEffect(() => {
     void (async () => {
@@ -39,82 +44,27 @@ export function AuditLogsPage() {
       setError(null);
       try {
         const token = await getIdToken();
-        const wsList = await listWorkspaces(token);
+        const [wsList, auditList] = await Promise.all([
+          listWorkspaces(token),
+          listAuditEvents(token, { workspaceId: wsFilter, outcome: outcomeFilter }),
+        ]);
         setWorkspaces(wsList);
-
-        const collected: AuditRow[] = [];
-
-        for (const ws of wsList) {
-          collected.push({
-            id: `ws-created-${ws.id}`,
-            workspaceId: ws.id,
-            workspaceName: ws.name,
-            eventType: "WORKSPACE_CREATED",
-            outcome: "INFO",
-            detail: `Workspace "${ws.name}" created (${ws.aiModePreference}).`,
-            createdAt: ws.createdAt,
-          });
-        }
-
-        await Promise.allSettled(
-          wsList.map(async (ws) => {
-            const [conns, keys] = await Promise.all([
-              listConnections(token, ws.id).catch(() => []),
-              listByokKeys(token, ws.id).catch(() => []),
-            ]);
-            for (const c of conns) {
-              collected.push({
-                id: `conn-${c.id}`,
-                workspaceId: ws.id,
-                workspaceName: ws.name,
-                eventType: "CONNECTION_ADDED",
-                outcome: "INFO",
-                detail: `${c.engine} connection "${c.label}" configured (${c.sslMode}).`,
-                createdAt: c.createdAt,
-              });
-            }
-            const histories = await Promise.allSettled(
-              keys.map((k) => fetchByokKeyHistory(token, ws.id, k.id)),
-            );
-            for (const h of histories) {
-              if (h.status !== "fulfilled") continue;
-              const cred = h.value.credential;
-              for (const ev of h.value.events) {
-                collected.push({
-                  id: ev.id,
-                  workspaceId: ws.id,
-                  workspaceName: ws.name,
-                  eventType: ev.eventType,
-                  outcome: ev.outcome,
-                  detail: `${cred.label}${ev.modelName ? ` · ${ev.modelName}` : ""}${ev.latencyMs ? ` (${ev.latencyMs} ms)` : ""}${ev.errorCode ? ` [${ev.errorCode}]` : ""}`,
-                  createdAt: ev.createdAt,
-                });
-              }
-            }
-          }),
-        );
-
-        collected.sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-        );
-        setRows(collected);
+        setEvents(auditList);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Unable to load audit logs.");
       } finally {
         setLoading(false);
       }
     })();
-  }, [getIdToken]);
+  }, [getIdToken, wsFilter, outcomeFilter]);
 
-  const filtered = useMemo(
-    () =>
-      rows.filter((r) => {
-        if (wsFilter !== "ALL" && r.workspaceId !== wsFilter) return false;
-        if (outcomeFilter !== "ALL" && r.outcome !== outcomeFilter) return false;
-        return true;
-      }),
-    [rows, wsFilter, outcomeFilter],
-  );
+  const workspaceNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ws of workspaces) {
+      map.set(ws.id, ws.name);
+    }
+    return map;
+  }, [workspaces]);
 
   return (
     <EnterpriseShell breadcrumb="Audit Logs" workspaces={workspaces}>
@@ -123,7 +73,7 @@ export function AuditLogsPage() {
           Audit Logs
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--qm-text-secondary)]">
-          Immutable API key usage events combined with real workspace and connection lifecycle timestamps.
+          Unified server-backed audit trail across SQL approvals, executions, saved queries, API keys, and workspace lifecycle events.
         </p>
       </div>
 
@@ -140,8 +90,8 @@ export function AuditLogsPage() {
             ]}
           />
         </div>
-        <div className="w-40">
-          <Select<"ALL" | "SUCCEEDED" | "FAILED" | "INFO">
+        <div className="w-44">
+          <Select<string>
             ariaLabel="Filter by outcome"
             value={outcomeFilter}
             onValueChange={setOutcomeFilter}
@@ -150,7 +100,8 @@ export function AuditLogsPage() {
               { value: "ALL", label: "All Outcomes" },
               { value: "SUCCEEDED", label: "Succeeded" },
               { value: "FAILED", label: "Failed" },
-              { value: "INFO", label: "Lifecycle" },
+              { value: "DENIED", label: "Denied" },
+              { value: "BLOCKED", label: "Blocked" },
             ]}
           />
         </div>
@@ -168,7 +119,7 @@ export function AuditLogsPage() {
 
       {loading ? (
         <Skeleton className="h-44 w-full" />
-      ) : filtered.length === 0 ? (
+      ) : events.length === 0 ? (
         <Card className="py-12 text-center">
           <FileClock className="mx-auto mb-2.5 h-6 w-6 text-[var(--qm-text-muted)]" />
           <p className="text-sm font-medium text-[var(--qm-text)]">No matching events</p>
@@ -187,35 +138,41 @@ export function AuditLogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--qm-border)]">
-                {filtered.map((row) => (
-                  <tr key={row.id}>
-                    <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-[var(--qm-text-muted)]">
-                      {new Date(row.createdAt).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--qm-text)]">
-                      {row.eventType}
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--qm-text-secondary)]">
-                      {row.workspaceName}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Badge
-                        variant={
-                          row.outcome === "SUCCEEDED"
-                            ? "teal"
-                            : row.outcome === "FAILED"
-                              ? "danger"
-                              : "default"
-                        }
-                      >
-                        {row.outcome}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-2.5 text-[var(--qm-text-secondary)]">
-                      {row.detail}
-                    </td>
-                  </tr>
-                ))}
+                {events.map((ev) => {
+                  const wsName = ev.workspaceId
+                    ? (workspaceNameMap.get(ev.workspaceId) ?? ev.workspaceId.slice(0, 8))
+                    : "Account";
+                  const outcomeUpper = ev.outcome.toUpperCase();
+                  return (
+                    <tr key={ev.id}>
+                      <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-[var(--qm-text-muted)]">
+                        {new Date(ev.createdAt).toLocaleString()}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--qm-text)]">
+                        {ev.eventType}
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--qm-text-secondary)]">
+                        {wsName}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge
+                          variant={
+                            outcomeUpper === "SUCCEEDED" || outcomeUpper === "ALLOWED"
+                              ? "teal"
+                              : outcomeUpper === "FAILED" || outcomeUpper === "DENIED" || outcomeUpper === "BLOCKED"
+                                ? "danger"
+                                : "default"
+                          }
+                        >
+                          {ev.outcome}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2.5 text-[var(--qm-text-secondary)]">
+                        {formatEventDetail(ev)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -82,6 +82,7 @@ describe("WorkspacesPage", () => {
       expect(workspaceApi.createWorkspace).toHaveBeenCalledWith("mock-id-token", {
         name: "Analytics Prod",
         aiModePreference: "BYOK",
+        environment: "Development",
       });
     });
     expect(await screen.findByRole("heading", { name: "Analytics Prod" })).toBeInTheDocument();

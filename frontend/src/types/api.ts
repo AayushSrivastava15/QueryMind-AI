@@ -20,11 +20,13 @@ export interface HealthStatus {
 }
 
 export type AiModePreference = "QUERYMIND_API" | "BYOK";
+export type WorkspaceEnvironment = "Development" | "Staging" | "Production";
 
 export interface WorkspaceDto {
   id: string;
   name: string;
   aiModePreference: AiModePreference;
+  environment?: WorkspaceEnvironment;
   createdAt: string;
   updatedAt: string;
 }
@@ -40,11 +42,13 @@ export interface UserProfile {
 export interface CreateWorkspacePayload {
   name: string;
   aiModePreference: AiModePreference;
+  environment?: WorkspaceEnvironment;
 }
 
 export interface UpdateWorkspacePayload {
   name: string;
   aiModePreference: AiModePreference;
+  environment?: WorkspaceEnvironment;
 }
 
 export type DatabaseEngine = "ORACLE" | "POSTGRESQL";
@@ -349,4 +353,45 @@ export interface RotateByokCredentialPayload {
   apiKey: string;
   modelName?: string;
   baseUrl?: string;
+}
+
+export interface SavedQueryDto {
+  id: string;
+  workspaceId: string;
+  name: string;
+  engine: DatabaseEngine;
+  sql: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveQueryPayload {
+  workspaceId: string;
+  name: string;
+  engine: DatabaseEngine;
+  sql: string;
+}
+
+export interface UsageSummaryDto {
+  managedApiConfigured: boolean;
+  managedTrialLimit: number;
+  managedCreditsUsed: number;
+  managedCreditsRemaining: number;
+  byokTotalCalls: number;
+  activeByokKeys: number;
+  managedWorkspaces: number;
+  byokWorkspaces: number;
+}
+
+export interface AuditEventDto {
+  id: string;
+  workspaceId: string | null;
+  connectionId: string | null;
+  eventType: string;
+  outcome: string;
+  connectionEngine: string | null;
+  connectionLabel: string | null;
+  traceId: string | null;
+  detailsJson: string | null;
+  createdAt: string;
 }

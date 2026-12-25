@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Activity, AlertCircle, Info, KeyRound, Sparkles } from "lucide-react";
+import { Activity, AlertCircle, Gauge, KeyRound, Sparkles } from "lucide-react";
 import { EnterpriseShell } from "../components/layout/EnterpriseShell";
 import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAuth } from "../features/auth/AuthContext";
-import { listByokKeys } from "../services/studioApi";
+import { fetchUsageSummary, listByokKeys } from "../services/studioApi";
 import { listWorkspaces } from "../services/workspaceApi";
-import type { ByokCredentialDto, WorkspaceDto } from "../types/api";
+import type { ByokCredentialDto, UsageSummaryDto, WorkspaceDto } from "../types/api";
 
 export function UsageCreditsPage() {
   const { getIdToken } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [keysByWorkspace, setKeysByWorkspace] = useState<Record<string, ByokCredentialDto[]>>({});
+  const [usageSummary, setUsageSummary] = useState<UsageSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,8 +24,12 @@ export function UsageCreditsPage() {
       setError(null);
       try {
         const token = await getIdToken();
-        const wsList = await listWorkspaces(token);
+        const [wsList, summary] = await Promise.all([
+          listWorkspaces(token),
+          fetchUsageSummary(token),
+        ]);
         setWorkspaces(wsList);
+        setUsageSummary(summary);
         const results = await Promise.allSettled(
           wsList.map(async (ws) => [ws.id, await listByokKeys(token, ws.id)] as const),
         );
@@ -43,14 +48,11 @@ export function UsageCreditsPage() {
     })();
   }, [getIdToken]);
 
-  const summary = useMemo(() => {
-    const managedCount = workspaces.filter((w) => w.aiModePreference === "QUERYMIND_API").length;
-    const byokCount = workspaces.filter((w) => w.aiModePreference === "BYOK").length;
-    const allKeys = Object.values(keysByWorkspace).flat();
-    const totalCalls = allKeys.reduce((sum, k) => sum + (k.usageCount || 0), 0);
-    const activeKeys = allKeys.filter((k) => k.status === "ACTIVE").length;
-    return { managedCount, byokCount, totalCalls, activeKeys, allKeys };
-  }, [workspaces, keysByWorkspace]);
+  const allKeys = useMemo(() => Object.values(keysByWorkspace).flat(), [keysByWorkspace]);
+  const usedPercent = useMemo(() => {
+    if (!usageSummary || usageSummary.managedTrialLimit <= 0) return 0;
+    return Math.min(100, Math.round((usageSummary.managedCreditsUsed / usageSummary.managedTrialLimit) * 100));
+  }, [usageSummary]);
 
   return (
     <EnterpriseShell breadcrumb="Usage & Credits" workspaces={workspaces}>
@@ -59,14 +61,7 @@ export function UsageCreditsPage() {
           Usage &amp; Credits
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--qm-text-secondary)]">
-          Actual workspace AI mode allocations and recorded BYOK / Local AI inference counts.
-        </p>
-      </div>
-
-      <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] px-4 py-3 text-xs text-[var(--qm-text-secondary)]">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--qm-accent)]" />
-        <p>
-          QueryMind Managed API trial credits and metering are enforced server-side. No separate client-side billing balance endpoint is exposed yet — only real BYOK/Local key usage counters from the vault API are shown below.
+          Live server-side Managed API trial credits, workspace allocations, and recorded BYOK / Local AI inference counts.
         </p>
       </div>
 
@@ -81,21 +76,48 @@ export function UsageCreditsPage() {
       ) : null}
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
         </div>
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card className="p-4">
+              <div className="flex items-center justify-between text-xs text-[var(--qm-text-secondary)]">
+                <span>Managed Trial Credits</span>
+                <Gauge className="h-4 w-4 text-[var(--qm-accent)]" />
+              </div>
+              <div className="mt-2 flex items-baseline justify-between gap-2">
+                <p className="text-2xl font-semibold text-[var(--qm-text)] tabular-nums">
+                  {usageSummary?.managedCreditsRemaining ?? 0}
+                  <span className="ml-1 text-xs font-normal text-[var(--qm-text-muted)]">
+                    / {usageSummary?.managedTrialLimit ?? 0}
+                  </span>
+                </p>
+                <Badge variant={usageSummary?.managedApiConfigured ? "teal" : "default"}>
+                  {usageSummary?.managedApiConfigured ? "Active" : "Unconfigured"}
+                </Badge>
+              </div>
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--qm-bg-secondary)]">
+                <div
+                  className="h-full rounded-full bg-[var(--qm-accent)] transition-all"
+                  style={{ width: `${usedPercent}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-[var(--qm-text-muted)]">
+                {usageSummary?.managedCreditsUsed ?? 0} used
+              </p>
+            </Card>
             <Card className="p-4">
               <div className="flex items-center justify-between text-xs text-[var(--qm-text-secondary)]">
                 <span>Managed API Workspaces</span>
                 <Sparkles className="h-4 w-4 text-[var(--qm-accent)]" />
               </div>
               <p className="mt-2 text-2xl font-semibold text-[var(--qm-text)] tabular-nums">
-                {summary.managedCount}
+                {usageSummary?.managedWorkspaces ?? 0}
               </p>
             </Card>
             <Card className="p-4">
@@ -104,7 +126,7 @@ export function UsageCreditsPage() {
                 <KeyRound className="h-4 w-4 text-[var(--qm-accent)]" />
               </div>
               <p className="mt-2 text-2xl font-semibold text-[var(--qm-text)] tabular-nums">
-                {summary.byokCount}
+                {usageSummary?.byokWorkspaces ?? 0}
               </p>
             </Card>
             <Card className="p-4">
@@ -113,10 +135,10 @@ export function UsageCreditsPage() {
                 <Activity className="h-4 w-4 text-[var(--qm-accent)]" />
               </div>
               <p className="mt-2 text-2xl font-semibold text-[var(--qm-text)] tabular-nums">
-                {summary.totalCalls}
+                {usageSummary?.byokTotalCalls ?? 0}
               </p>
               <p className="mt-0.5 text-xs text-[var(--qm-text-muted)]">
-                Across {summary.activeKeys} active credentials
+                Across {usageSummary?.activeByokKeys ?? 0} active credentials
               </p>
             </Card>
           </div>
@@ -130,7 +152,7 @@ export function UsageCreditsPage() {
                 Open Key Vault →
               </Link>
             </div>
-            {summary.allKeys.length === 0 ? (
+            {allKeys.length === 0 ? (
               <p className="py-10 text-center text-xs text-[var(--qm-text-muted)]">
                 No BYOK or Local AI credentials have been registered yet.
               </p>
@@ -148,7 +170,7 @@ export function UsageCreditsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--qm-border)]">
-                    {summary.allKeys.map((k) => (
+                    {allKeys.map((k) => (
                       <tr key={k.id}>
                         <td className="px-4 py-2.5 font-medium text-[var(--qm-text)]">{k.label}</td>
                         <td className="px-3 py-2.5 text-[var(--qm-text-secondary)]">{k.providerType}</td>

@@ -1,5 +1,6 @@
 import type {
   ApprovalDto,
+  AuditEventDto,
   ByokCredentialDto,
   ByokHistoryResponse,
   ConnectionDto,
@@ -13,9 +14,12 @@ import type {
   PagedResultResponse,
   QuerySessionDto,
   RotateByokCredentialPayload,
+  SavedQueryDto,
+  SaveQueryPayload,
   SchemaGraph,
   SqlGovernanceResult,
   UpdateConnectionPayload,
+  UsageSummaryDto,
   WorkspaceDto,
 } from "../types/api";
 import { getApiBaseUrl } from "../config/env";
@@ -440,5 +444,72 @@ export async function discoverLocalAiRuntimes(
   signal?: AbortSignal,
 ): Promise<LocalRuntimeStatus[]> {
   const res = await apiGet<LocalRuntimeStatus[]>("/local-ai/discover", signal, token);
+  return res.data ?? [];
+}
+
+export async function listSavedQueriesApi(
+  token: string,
+  workspaceId?: string,
+  signal?: AbortSignal,
+): Promise<SavedQueryDto[]> {
+  const query = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
+  const res = await apiGet<SavedQueryDto[]>(`/saved-queries${query}`, signal, token);
+  return res.data ?? [];
+}
+
+export async function createSavedQueryApi(
+  token: string,
+  payload: SaveQueryPayload,
+): Promise<SavedQueryDto> {
+  const res = await apiPost<SavedQueryDto>("/saved-queries", payload, token);
+  if (!res.data) throw new Error("Missing saved query payload.");
+  return res.data;
+}
+
+export async function updateSavedQueryApi(
+  token: string,
+  id: string,
+  payload: SaveQueryPayload,
+): Promise<SavedQueryDto> {
+  const res = await apiPut<SavedQueryDto>(
+    `/saved-queries/${encodeURIComponent(id)}`,
+    payload,
+    token,
+  );
+  if (!res.data) throw new Error("Missing updated saved query payload.");
+  return res.data;
+}
+
+export async function deleteSavedQueryApi(token: string, id: string): Promise<void> {
+  await apiDelete<void>(`/saved-queries/${encodeURIComponent(id)}`, token);
+}
+
+export async function fetchUsageSummary(
+  token: string,
+  signal?: AbortSignal,
+): Promise<UsageSummaryDto> {
+  const res = await apiGet<UsageSummaryDto>("/usage/summary", signal, token);
+  if (!res.data) throw new Error("Missing usage summary payload.");
+  return res.data;
+}
+
+export async function listAuditEvents(
+  token: string,
+  params?: { workspaceId?: string; outcome?: string },
+  signal?: AbortSignal,
+): Promise<AuditEventDto[]> {
+  const sp = new URLSearchParams();
+  if (params?.workspaceId && params.workspaceId !== "ALL") {
+    sp.set("workspaceId", params.workspaceId);
+  }
+  if (params?.outcome && params.outcome !== "ALL") {
+    sp.set("outcome", params.outcome);
+  }
+  const qs = sp.toString();
+  const res = await apiGet<AuditEventDto[]>(
+    `/audit-events${qs ? `?${qs}` : ""}`,
+    signal,
+    token,
+  );
   return res.data ?? [];
 }

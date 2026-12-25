@@ -15,4 +15,10 @@ public interface ByokUsageEventRepository extends JpaRepository<ByokUsageEventEn
             String workspaceId,
             String eventType
     );
+
+    long countByActorUserIdAndEventTypeAndOutcome(
+            String actorUserId,
+            String eventType,
+            String outcome
+    );
 }

@@ -84,7 +84,7 @@ import {
 } from "../components/ui/tabs";
 import { SqlEditor } from "../components/visualizations/SqlEditor";
 import { evaluateLocalModelHealth } from "../lib/localAiHealth";
-import { getUserPreferences, saveQueryItem } from "../lib/workspacePrefs";
+import { getUserPreferences } from "../lib/workspacePrefs";
 import { useAuth } from "../features/auth/AuthContext";
 import { ApiClientError } from "../services/apiClient";
 import {
@@ -95,6 +95,7 @@ import {
   createApprovalChallenge,
   createConnection,
   createQuerySession,
+  createSavedQueryApi,
   decideApproval,
   deleteConnection,
   deleteQuerySession,
@@ -3551,13 +3552,22 @@ export function WorkspaceStudioPage() {
                 }
                 onSaveQueryToLibrary={(tab) => {
                   const conn = connections.find((c) => c.id === tab.connectionId) ?? activeConnection;
-                  saveQueryItem({
-                    name: tab.title,
-                    sql: tab.sql,
-                    workspaceId,
-                    engine: conn?.engine ?? "POSTGRESQL",
-                  });
-                  setBannerSuccess(`Saved "${tab.title}" to Saved Queries.`);
+                  void (async () => {
+                    try {
+                      const token = await getIdToken();
+                      await createSavedQueryApi(token, {
+                        name: tab.title,
+                        sql: tab.sql,
+                        workspaceId,
+                        engine: conn?.engine ?? "POSTGRESQL",
+                      });
+                      setBannerSuccess(`Saved "${tab.title}" to Saved Queries.`);
+                    } catch (err) {
+                      setBannerError(
+                        err instanceof Error ? err.message : "Failed to save query.",
+                      );
+                    }
+                  })();
                 }}
                 onAskAiAboutSql={(prompt) => {
                   if (sqlWs.layoutMode === "sql") {

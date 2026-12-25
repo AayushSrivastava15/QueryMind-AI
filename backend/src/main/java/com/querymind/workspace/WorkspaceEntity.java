@@ -30,6 +30,9 @@ public class WorkspaceEntity {
     @Column(name = "ai_mode_preference", length = 30, nullable = false)
     private String aiModePreference;
 
+    @Column(name = "environment", length = 20, nullable = false)
+    private String environment;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -40,10 +43,15 @@ public class WorkspaceEntity {
     }
 
     public WorkspaceEntity(String ownerUserId, String name, String aiModePreference) {
+        this(ownerUserId, name, aiModePreference, "Development");
+    }
+
+    public WorkspaceEntity(String ownerUserId, String name, String aiModePreference, String environment) {
         this.id = UUID.randomUUID().toString();
         this.ownerUserId = ownerUserId;
         this.name = name;
         this.aiModePreference = aiModePreference;
+        this.environment = environment == null || environment.isBlank() ? "Development" : environment;
     }
 
     @PrePersist
@@ -80,6 +88,14 @@ public class WorkspaceEntity {
 
     public void setAiModePreference(String aiModePreference) {
         this.aiModePreference = aiModePreference;
+    }
+
+    public String getEnvironment() {
+        return environment;
+    }
+
+    public void setEnvironment(String environment) {
+        this.environment = environment;
     }
 
     public OffsetDateTime getCreatedAt() {

@@ -30,7 +30,7 @@ public record AppProperties(
         ssrf = ssrf == null ? new Ssrf(false, false) : ssrf;
         connectionPool = connectionPool == null ? new ConnectionPool(5, 32, 8000) : connectionPool;
         schema = schema == null ? new Schema(300, 15) : schema;
-        ai = ai == null ? new Ai("OPENAI_COMPATIBLE", "", "", "", 30000) : ai;
+        ai = ai == null ? new Ai("OPENAI_COMPATIBLE", "", "", "", 30000, 50) : ai;
         governance = governance == null ? new Governance(500) : governance;
         execution = execution == null ? new Execution(300, 15, 500, 100) : execution;
         results = results == null ? new Results(600, 500, 64) : results;
@@ -100,11 +100,24 @@ public record AppProperties(
             String baseUrl,
             String apiKey,
             String defaultModel,
-            long timeoutMs
+            long timeoutMs,
+            int managedTrialCredits
     ) {
+        @ConstructorBinding
         public Ai {
             providerType = providerType == null || providerType.isBlank() ? "OPENAI_COMPATIBLE" : providerType;
             timeoutMs = timeoutMs > 0 ? timeoutMs : 30000;
+            managedTrialCredits = managedTrialCredits > 0 ? managedTrialCredits : 50;
+        }
+
+        public Ai(
+                String providerType,
+                String baseUrl,
+                String apiKey,
+                String defaultModel,
+                long timeoutMs
+        ) {
+            this(providerType, baseUrl, apiKey, defaultModel, timeoutMs, 50);
         }
     }
 
