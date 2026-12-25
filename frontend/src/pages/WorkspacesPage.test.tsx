@@ -160,4 +160,63 @@ describe("WorkspacesPage", () => {
     fireEvent.click(sidebarNav.getByRole("button", { name: /^Search/i }));
     expect(await screen.findByRole("dialog", { name: /Command palette/i })).toBeInTheDocument();
   });
+
+  it("renders real Corbel monochrome analytics widgets and toggles donut view", async () => {
+    const studioApi = await import("../services/studioApi");
+    vi.mocked(workspaceApi.listWorkspaces).mockResolvedValue([
+      {
+        id: "ws-1",
+        name: "Analytics DB",
+        aiModePreference: "QUERYMIND_API",
+        createdAt: "2026-12-17T00:00:00Z",
+        updatedAt: "2026-12-17T00:00:00Z",
+      },
+      {
+        id: "ws-2",
+        name: "Billing BYOK",
+        aiModePreference: "BYOK",
+        createdAt: "2026-12-17T01:00:00Z",
+        updatedAt: "2026-12-17T01:00:00Z",
+      },
+    ]);
+    vi.mocked(studioApi.listConnections).mockImplementation(async (_token, workspaceId) => {
+      if (workspaceId === "ws-1") {
+        return [
+          {
+            id: "c-1",
+            workspaceId: "ws-1",
+            label: "Primary PG",
+            engine: "POSTGRESQL",
+            host: "db.local",
+            port: 5432,
+            databaseOrService: "analytics",
+            oracleServiceMode: null,
+            sslMode: "REQUIRE",
+            defaultSchema: "public",
+            username: "reader",
+            configVersion: 1,
+            targetFingerprint: "fp-1",
+            createdAt: "2026-12-17T00:00:00Z",
+            updatedAt: "2026-12-17T00:00:00Z",
+          },
+        ];
+      }
+      return [];
+    });
+
+    render(
+      <MemoryRouter>
+        <WorkspacesPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Analytics DB" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Workspace readiness 75 of 100" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Connections by workspace" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Database engines" })).toBeInTheDocument();
+    expect(screen.queryByText(/Corbel Supply/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "AI Mode" }));
+    expect(await screen.findByRole("region", { name: "AI provider modes" })).toBeInTheDocument();
+  });
 });

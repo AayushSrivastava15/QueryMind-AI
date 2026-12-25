@@ -29,7 +29,7 @@ export function WorkspacesSkeleton({ count = 3 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="flex flex-col justify-between rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface)] p-5"
+          className="flex flex-col justify-between rounded-[20px] border border-[var(--qm-border)] bg-[var(--qm-surface)] p-5"
         >
           <div>
             <div className="flex items-start justify-between gap-3">
