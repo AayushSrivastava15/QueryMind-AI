@@ -146,7 +146,7 @@ function WorkspaceSwitcher({
   );
 
   return (
-    <div ref={containerRef} className={cn("relative min-w-0", collapsed ? "w-full" : "flex-1")}>
+    <div ref={containerRef} className={cn("relative min-w-0", collapsed ? "flex w-full justify-center" : "flex-1")}>
       {collapsed ? (
         <Tooltip side="right" content={`${displayName} (${displaySubtitle})`}>
           {trigger}

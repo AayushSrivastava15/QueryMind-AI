@@ -638,7 +638,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
           </div>
         </header>
 
-        <div className="my-auto grid items-center gap-6 py-2 lg:grid-cols-12 lg:gap-12 lg:py-3">
+        <main className="my-auto grid items-center gap-6 py-2 lg:grid-cols-12 lg:gap-12 lg:py-3">
           {/* Left brand & orbital value panel */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, x: -16 }}
@@ -917,6 +917,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                       <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737982]" />
                       <input
                         id="auth-email"
+                        name="email"
                         type="email"
                         autoComplete="email"
                         value={email}
@@ -935,6 +936,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
                       <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737982]" />
                       <input
                         id="auth-password"
+                        name="password"
                         type={showPassword ? "text" : "password"}
                         autoComplete={mode === "signin" ? "current-password" : "new-password"}
                         value={password}
@@ -1035,7 +1037,7 @@ export function LoginPage({ initialMode }: LoginPageProps = {}) {
               </div>
             </div>
           </motion.div>
-        </div>
+        </main>
       </div>
     </div>
   );

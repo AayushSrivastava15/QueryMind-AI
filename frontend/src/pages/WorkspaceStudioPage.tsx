@@ -36,7 +36,6 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
-  PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   Play,
@@ -1566,15 +1565,11 @@ export function WorkspaceStudioPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              toggleDesktopSidebar(false);
-              setMobileSidebarOpen(false);
-            }}
-            aria-label="Collapse sidebar"
-            className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
+            onClick={() => setMobileSidebarOpen(false)}
+            aria-label="Close sidebar"
+            className="cursor-pointer rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] lg:hidden"
           >
-            <PanelLeftClose className="hidden h-4 w-4 lg:block" />
-            <X className="h-4 w-4 lg:hidden" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -2102,16 +2097,6 @@ export function WorkspaceStudioPage() {
             >
               <PanelLeftOpen className="h-4 w-4" />
             </button>
-            {!desktopSidebarOpen ? (
-              <button
-                type="button"
-                onClick={() => toggleDesktopSidebar(true)}
-                aria-label="Expand sidebar"
-                className="hidden rounded-md p-1.5 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] lg:inline-flex cursor-pointer"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </button>
-            ) : null}
 
             <nav
               aria-label="Breadcrumb"

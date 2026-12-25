@@ -227,4 +227,35 @@ describe("WorkspacesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Card view" }));
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
+
+  it("closes the mobile navigation drawer on Escape and labels New Workspace button", async () => {
+    vi.mocked(workspaceApi.listWorkspaces).mockResolvedValue([
+      {
+        id: "ws-1",
+        name: "Default Workspace",
+        aiModePreference: "QUERYMIND_API",
+        createdAt: "2026-12-17T00:00:00Z",
+        updatedAt: "2026-12-17T00:00:00Z",
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <WorkspacesPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Default Workspace" })).toBeInTheDocument();
+    const header = screen.getByRole("button", { name: /Quick jump/i }).closest("header");
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole("button", { name: "New Workspace" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
+    expect(screen.getByRole("button", { name: "Close navigation menu" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Close navigation menu" })).not.toBeInTheDocument();
+    });
+  });
 });

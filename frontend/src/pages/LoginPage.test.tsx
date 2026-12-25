@@ -80,6 +80,10 @@ describe("LoginPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/i)).toHaveAttribute("name", "email");
+    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute("name", "password");
+
     fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
     expect(await screen.findByText(/Please enter a valid email address/i)).toBeInTheDocument();
     expect(signInWithEmail).not.toHaveBeenCalled();
@@ -90,6 +94,10 @@ describe("LoginPage", () => {
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
       target: { value: "secret123" },
     });
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/i)).toHaveAttribute("name", "email");
+    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute("name", "password");
+
     fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
 
     await waitFor(() => {
@@ -131,6 +139,10 @@ describe("LoginPage", () => {
     fireEvent.change(passwordInput, {
       target: { value: "secret123" },
     });
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/i)).toHaveAttribute("name", "email");
+    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute("name", "password");
+
     fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
 
     expect(await screen.findByText(/Verifying credentials/i)).toBeInTheDocument();

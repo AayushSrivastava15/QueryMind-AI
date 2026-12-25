@@ -655,11 +655,12 @@ export function SqlWorkspacePanel({
 
         <div className="flex min-w-0 items-center gap-2">
           {connections.length > 0 ? (
-            <div className="w-44">
+            <div className="w-52 max-w-full">
               <Select<string>
                 id="sql-ide-connection"
                 value={effectiveConnection?.id ?? ""}
                 onValueChange={(nextId) => onUpdateTabConnection(activeTab.id, nextId)}
+                className="min-h-[30px] py-1 text-xs"
                 options={connections.map((c) => ({
                   value: c.id,
                   label: `${c.label} · ${c.engine === "ORACLE" ? "Oracle" : "PG"}`,

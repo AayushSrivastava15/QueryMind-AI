@@ -243,42 +243,44 @@
   }
 }
 
-.qm-skeleton {
-  background-color: var(--qm-skeleton-base);
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--qm-skeleton-highlight) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: qm-shimmer 1.6s ease-in-out infinite;
-}
+@layer components {
+  .qm-skeleton {
+    background-color: var(--qm-skeleton-base);
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--qm-skeleton-highlight) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    animation: qm-shimmer 1.6s ease-in-out infinite;
+  }
 
-/* Reusable semantic form input utility */
-.qm-input {
-  width: 100%;
-  border-radius: 0.5rem;
-  border: 1px solid var(--qm-border);
-  background-color: var(--qm-surface-elevated);
-  color: var(--qm-text);
-  font-size: 0.875rem;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
+  /* Reusable semantic form input utility */
+  .qm-input {
+    width: 100%;
+    border-radius: 0.5rem;
+    border: 1px solid var(--qm-border);
+    background-color: var(--qm-surface-elevated);
+    color: var(--qm-text);
+    font-size: 0.875rem;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
 
-.qm-input::placeholder {
-  color: var(--qm-text-muted);
-}
+  .qm-input::placeholder {
+    color: var(--qm-text-muted);
+  }
 
-.qm-input:focus {
-  outline: none;
-  border-color: var(--qm-accent);
-  box-shadow: 0 0 0 2px var(--qm-accent-soft);
-}
+  .qm-input:focus {
+    outline: none;
+    border-color: var(--qm-accent);
+    box-shadow: 0 0 0 2px var(--qm-accent-soft);
+  }
 
-.qm-input:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  .qm-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 }
 
 /* Preserved foundation status view styles (/status) */

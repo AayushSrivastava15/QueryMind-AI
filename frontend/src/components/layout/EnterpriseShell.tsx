@@ -46,6 +46,12 @@ import {
 
 const SIDEBAR_OPEN_KEY = "qm-workspaces-sidebar-open";
 
+let shellCache: {
+  authKey: string;
+  workspaces: WorkspaceDto[];
+  connectionsByWorkspace: Record<string, ConnectionDto[]>;
+} | null = null;
+
 export interface EnterpriseShellProps {
   children: ReactNode;
   breadcrumb: string;
@@ -69,15 +75,22 @@ export function EnterpriseShell({
   onWorkspaceChange,
   onCreateWorkspace,
 }: EnterpriseShellProps) {
-  const { getIdToken } = useAuth();
+  const { getIdToken, user, isLocalSession } = useAuth();
   const { macros } = useMacros();
   const navigate = useNavigate();
   const location = useLocation();
+  const authKey = user?.uid ?? (isLocalSession ? "local" : null);
 
-  const [fetchedWorkspaces, setFetchedWorkspaces] = useState<WorkspaceDto[]>([]);
+  const [fetchedWorkspaces, setFetchedWorkspaces] = useState<WorkspaceDto[]>(() =>
+    authKey !== null && shellCache?.authKey === authKey ? shellCache.workspaces : [],
+  );
   const [fetchedConnections, setFetchedConnections] = useState<
     Record<string, ConnectionDto[]>
-  >({});
+  >(() =>
+    authKey !== null && shellCache?.authKey === authKey
+      ? shellCache.connectionsByWorkspace
+      : {},
+  );
   const [internalWorkspaceId, setInternalWorkspaceId] = useState<string>(() =>
     getLastWorkspaceId(),
   );
@@ -108,6 +121,25 @@ export function EnterpriseShell({
     });
   }, []);
 
+  // Clear in-memory cache on sign-out so switching accounts never leaks counts
+  useEffect(() => {
+    if (authKey === null) {
+      shellCache = null;
+    }
+  }, [authKey]);
+
+  // Keep cache synced when parent pages supply workspaces/connections directly
+  useEffect(() => {
+    if (!authKey) return;
+    if (workspacesProp === undefined && connectionsProp === undefined) return;
+    const prev = shellCache?.authKey === authKey ? shellCache : null;
+    shellCache = {
+      authKey,
+      workspaces: workspacesProp ?? prev?.workspaces ?? [],
+      connectionsByWorkspace: connectionsProp ?? prev?.connectionsByWorkspace ?? {},
+    };
+  }, [authKey, workspacesProp, connectionsProp]);
+
   // Load real workspaces & connections when not provided by parent page
   useEffect(() => {
     if (workspacesProp !== undefined) return;
@@ -118,6 +150,14 @@ export function EnterpriseShell({
         const items = await listWorkspaces(token, controller.signal);
         if (controller.signal.aborted) return;
         setFetchedWorkspaces(items);
+        if (authKey) {
+          shellCache = {
+            authKey,
+            workspaces: items,
+            connectionsByWorkspace:
+              shellCache?.authKey === authKey ? shellCache.connectionsByWorkspace : {},
+          };
+        }
         if (connectionsProp === undefined && items.length > 0 && typeof listConnections === "function") {
           const results = await Promise.allSettled(
             items.map(async (ws) => {
@@ -133,13 +173,20 @@ export function EnterpriseShell({
             }
           }
           setFetchedConnections(map);
+          if (authKey) {
+            shellCache = {
+              authKey,
+              workspaces: items,
+              connectionsByWorkspace: map,
+            };
+          }
         }
       } catch {
         // Silent in shell; individual pages surface actionable API errors
       }
     })();
     return () => controller.abort();
-  }, [getIdToken, workspacesProp, connectionsProp]);
+  }, [authKey, getIdToken, workspacesProp, connectionsProp]);
 
   useEffect(() => {
     if (workspaces.length === 0) return;
@@ -152,6 +199,17 @@ export function EnterpriseShell({
       }
     }
   }, [workspaces, activeWorkspaceId, onWorkspaceChange]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

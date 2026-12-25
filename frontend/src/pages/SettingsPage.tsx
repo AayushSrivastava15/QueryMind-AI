@@ -94,7 +94,7 @@ const NAV_ITEMS: {
   {
     id: "database",
     label: "Database Preferences",
-    description: "Engine, TLS & environment defaults",
+    description: "Engine, TLS & defaults",
     icon: Database,
   },
   {
@@ -285,7 +285,7 @@ export function SettingsPage() {
         {/* Dedicated Settings Secondary Sidebar */}
         <nav
           aria-label="Settings sections"
-          className="flex w-full shrink-0 gap-1 overflow-x-auto pb-2 lg:w-60 lg:flex-col lg:overflow-visible lg:pb-0"
+          className="flex w-full shrink-0 gap-1 overflow-x-auto pb-2 lg:w-64 lg:flex-col lg:overflow-visible lg:pb-0"
         >
           {NAV_ITEMS.map(({ id, label, description, icon: Icon }) => {
             const active = activeSection === id;

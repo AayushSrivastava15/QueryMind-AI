@@ -171,7 +171,10 @@ export function ApiKeyVaultPage() {
                         {k.label}
                         {k.active ? <Badge variant="accent">Default</Badge> : null}
                       </div>
-                      <div className="font-mono text-[10px] text-[var(--qm-text-muted)]">
+                      <div
+                        title={k.keyFingerprint}
+                        className="max-w-[140px] truncate font-mono text-[10px] text-[var(--qm-text-muted)] sm:max-w-[240px]"
+                      >
                         {k.keyFingerprint}
                       </div>
                     </td>

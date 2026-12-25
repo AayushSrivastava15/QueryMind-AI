@@ -595,7 +595,12 @@ export function WorkspacesPage() {
       onWorkspaceChange={setActiveWorkspaceId}
       onCreateWorkspace={openCreateDialog}
       headerAction={
-        <Button variant="primary" size="sm" onClick={openCreateDialog}>
+        <Button
+          variant="primary"
+          size="sm"
+          aria-label="New Workspace"
+          onClick={openCreateDialog}
+        >
           <Plus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">New Workspace</span>
         </Button>
@@ -641,7 +646,7 @@ export function WorkspacesPage() {
             onChange={setModeFilter}
           />
 
-          <div className="w-40">
+          <div className="w-44">
             <Select<"ALL" | WorkspaceEnvironment>
               ariaLabel="Filter by environment"
               value={envFilter}
@@ -659,7 +664,7 @@ export function WorkspacesPage() {
             />
           </div>
 
-          <div className="w-44">
+          <div className="w-48">
             <Select<SortOption>
               ariaLabel="Sort workspaces"
               value={sortBy}
