@@ -3,10 +3,8 @@ FROM maven:3.9-eclipse-temurin-25 AS builder
 WORKDIR /build
 
 COPY pom.xml ./
-RUN mvn -B dependency:go-offline
-
 COPY src ./src
-RUN mvn -B package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B package -DskipTests
 
 # Stage 2: Minimal Java 25 JRE runtime for AWS App Runner / ECS / EC2
 FROM eclipse-temurin:25-jre AS runtime
