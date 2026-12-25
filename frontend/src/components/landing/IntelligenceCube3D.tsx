@@ -1,4 +1,4 @@
-﻿import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Edges, Environment, Lightformer, RoundedBox } from '@react-three/drei';
@@ -384,8 +384,11 @@ function CubeScene({ reducedMotion, tier }: SceneProps) {
     };
   }, [textures, particleGeometry]);
 
-  useFrame((state, delta) => {
+  const elapsedRef = useRef(0);
+
+  useFrame((_state, delta) => {
     const clampedDelta = Math.min(delta, 0.05);
+    elapsedRef.current += clampedDelta;
 
     if (cubeRef.current) {
       if (reducedMotion) {
@@ -400,7 +403,7 @@ function CubeScene({ reducedMotion, tier }: SceneProps) {
     }
 
     if (internalLightRef.current && !reducedMotion) {
-      internalLightRef.current.intensity = 3.2 + Math.sin(state.clock.elapsedTime * 1.1) * 0.3;
+      internalLightRef.current.intensity = 3.2 + Math.sin(elapsedRef.current * 1.1) * 0.3;
     }
   });
 

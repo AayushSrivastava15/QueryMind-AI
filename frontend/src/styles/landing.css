@@ -204,6 +204,94 @@
   animation: qm-reload-sweep 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Live monochrome silver horizon animations for Hero */
+@keyframes qm-horizon-breathe {
+  0%, 100% {
+    opacity: 0.76;
+    transform: translateX(-50%) scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.045);
+  }
+}
+
+@keyframes qm-horizon-crest {
+  0%, 100% {
+    opacity: 0.42;
+    transform: translateX(-50%) scaleX(0.94);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translateX(-50%) scaleX(1.06);
+  }
+}
+
+@keyframes qm-horizon-sweep {
+  0% {
+    stroke-dashoffset: 1000;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -220;
+    opacity: 0;
+  }
+}
+
+@keyframes qm-horizon-sweep-reverse {
+  0% {
+    stroke-dashoffset: -220;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.6;
+  }
+  88% {
+    opacity: 0.6;
+  }
+  100% {
+    stroke-dashoffset: 1000;
+    opacity: 0;
+  }
+}
+
+@keyframes qm-starfield-breathe {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+.qm-landing .hero-horizon-breathe {
+  animation: qm-horizon-breathe 7.5s ease-in-out infinite;
+}
+
+.qm-landing .hero-horizon-crest {
+  animation: qm-horizon-crest 9s ease-in-out infinite;
+}
+
+.qm-landing .hero-arc-pulse {
+  stroke-dasharray: 170 1050;
+  animation: qm-horizon-sweep 7.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.qm-landing .hero-arc-pulse-reverse {
+  stroke-dasharray: 120 1100;
+  animation: qm-horizon-sweep-reverse 11.5s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.qm-landing .hero-starfield-live {
+  animation: qm-starfield-breathe 6.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qm-reload-bar {
     display: none;

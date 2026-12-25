@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -11,10 +10,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "../../features/auth/AuthContext";
-
-const IntelligenceCube3D = lazy(() =>
-  import("./IntelligenceCube3D").then((m) => ({ default: m.IntelligenceCube3D })),
-);
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -53,22 +48,6 @@ const WORKFLOW_CARDS = [
   },
 ];
 
-function CubeFallback() {
-  return (
-    <div className="relative flex h-full w-full items-center justify-center">
-      <img
-        src="/assets/smoked-glass-cube.jpg"
-        alt="QueryMind AI intelligence cube"
-        className="max-h-[92%] w-auto object-contain opacity-90"
-        style={{
-          maskImage: "radial-gradient(circle at center, black 56%, transparent 82%)",
-          WebkitMaskImage: "radial-gradient(circle at center, black 56%, transparent 82%)",
-        }}
-      />
-    </div>
-  );
-}
-
 export function Hero() {
   const { user } = useAuth();
   const primaryTo = user ? "/workspaces" : "/register";
@@ -91,7 +70,7 @@ export function Hero() {
               "linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.92) 70%, transparent 100%)",
           }}
         />
-        <div className="starfield-layer absolute inset-0 opacity-85" />
+        <div className="starfield-layer hero-starfield-live absolute inset-0" />
       </div>
 
       <div className="section-container relative z-10 text-center">
@@ -138,10 +117,17 @@ export function Hero() {
             aria-hidden="true"
           >
             <div
-              className="absolute left-1/2 top-[12%] h-[340px] w-[min(92vw,760px)] -translate-x-1/2 rounded-full"
+              className="hero-horizon-breathe absolute left-1/2 top-[12%] h-[340px] w-[min(92vw,760px)] rounded-full"
               style={{
                 background:
-                  "radial-gradient(ellipse 52% 48% at 50% 42%, rgba(235, 242, 255, 0.22) 0%, rgba(190, 208, 240, 0.08) 46%, transparent 74%)",
+                  "radial-gradient(ellipse 52% 48% at 50% 42%, rgba(240, 243, 248, 0.22) 0%, rgba(196, 202, 212, 0.08) 46%, transparent 74%)",
+              }}
+            />
+            <div
+              className="hero-horizon-crest absolute left-1/2 top-[13%] h-[120px] w-[min(68vw,460px)] rounded-full blur-2xl"
+              style={{
+                background:
+                  "radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 255, 255, 0.28) 0%, rgba(215, 220, 228, 0.08) 55%, transparent 80%)",
               }}
             />
             <svg
@@ -153,15 +139,20 @@ export function Hero() {
             >
               <defs>
                 <linearGradient id="silverArcStroke" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#DCE6FF" stopOpacity="0" />
-                  <stop offset="18%" stopColor="#E2ECFF" stopOpacity="0.35" />
-                  <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.98" />
-                  <stop offset="82%" stopColor="#E2ECFF" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="#DCE6FF" stopOpacity="0" />
+                  <stop offset="0%" stopColor="#E4E7EC" stopOpacity="0" />
+                  <stop offset="18%" stopColor="#E4E7EC" stopOpacity="0.34" />
+                  <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.96" />
+                  <stop offset="82%" stopColor="#E4E7EC" stopOpacity="0.34" />
+                  <stop offset="100%" stopColor="#E4E7EC" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="horizonPulseStroke" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.1" />
+                  <stop offset="50%" stopColor="#FFFFFF" stopOpacity="1" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.1" />
                 </linearGradient>
                 <linearGradient id="silverArcWash" x1="50%" y1="0%" x2="50%" y2="100%">
-                  <stop offset="0%" stopColor="#E8F0FF" stopOpacity="0.22" />
-                  <stop offset="55%" stopColor="#C8D8F8" stopOpacity="0.05" />
+                  <stop offset="0%" stopColor="#F2F4F7" stopOpacity="0.2" />
+                  <stop offset="55%" stopColor="#CFD4DC" stopOpacity="0.05" />
                   <stop offset="100%" stopColor="#08090B" stopOpacity="0" />
                 </linearGradient>
                 <filter id="silverArcBloom" x="-20%" y="-40%" width="140%" height="180%">
@@ -178,7 +169,7 @@ export function Hero() {
                 stroke="url(#silverArcStroke)"
                 strokeWidth="4.5"
                 strokeLinecap="round"
-                opacity="0.65"
+                opacity="0.6"
                 filter="url(#silverArcBloom)"
               />
               <path
@@ -187,14 +178,45 @@ export function Hero() {
                 strokeWidth="1.6"
                 strokeLinecap="round"
               />
+              {/* Traveling monochrome light pulses along the horizon rim */}
+              <path
+                d="M 110 290 C 210 25, 890 25, 990 290"
+                pathLength={1000}
+                stroke="url(#horizonPulseStroke)"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                filter="url(#silverArcBloom)"
+                className="hero-arc-pulse"
+              />
+              <path
+                d="M 110 290 C 210 25, 890 25, 990 290"
+                pathLength={1000}
+                stroke="#FFFFFF"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                className="hero-arc-pulse"
+              />
+              <path
+                d="M 110 290 C 210 25, 890 25, 990 290"
+                pathLength={1000}
+                stroke="url(#horizonPulseStroke)"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                opacity="0.55"
+                className="hero-arc-pulse-reverse"
+              />
+              {/* Subtle secondary inner horizon echo */}
+              <path
+                d="M 185 302 C 285 112, 815 112, 915 302"
+                stroke="url(#silverArcStroke)"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                opacity="0.22"
+              />
             </svg>
           </div>
 
           <div className="relative mx-auto h-[370px] w-full sm:h-[430px] lg:h-[470px]">
-            <Suspense fallback={<CubeFallback />}>
-              <IntelligenceCube3D />
-            </Suspense>
-
             {/* Desktop/tablet perspective-angled frosted glass workflow cards */}
             {WORKFLOW_CARDS.map((card) => {
               const Icon = card.icon;
