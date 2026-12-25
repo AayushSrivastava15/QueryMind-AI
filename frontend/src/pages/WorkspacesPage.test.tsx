@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspacesPage } from "./WorkspacesPage";
@@ -114,5 +114,50 @@ describe("WorkspacesPage", () => {
       expect(workspaceApi.deleteWorkspace).toHaveBeenCalledWith("mock-id-token", "ws-1");
     });
     expect(screen.queryByRole("heading", { name: "Temp Workspace" })).not.toBeInTheDocument();
+  });
+
+  it("filters workspaces from sidebar items and opens command palette from Search", async () => {
+    vi.mocked(workspaceApi.listWorkspaces).mockResolvedValue([
+      {
+        id: "ws-1",
+        name: "Alpha Workspace",
+        aiModePreference: "QUERYMIND_API",
+        createdAt: "2026-12-17T00:00:00Z",
+        updatedAt: "2026-12-17T00:00:00Z",
+      },
+      {
+        id: "ws-2",
+        name: "Beta Workspace",
+        aiModePreference: "BYOK",
+        createdAt: "2026-12-17T01:00:00Z",
+        updatedAt: "2026-12-17T01:00:00Z",
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <WorkspacesPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Alpha Workspace" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Beta Workspace" })).toBeInTheDocument();
+
+    const sidebarNav = within(screen.getByRole("navigation", { name: /Workspace navigation/i }));
+
+    fireEvent.click(sidebarNav.getByRole("button", { name: /^Managed API/i }));
+    expect(screen.getByRole("heading", { name: "Alpha Workspace" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Beta Workspace" })).not.toBeInTheDocument();
+
+    fireEvent.click(sidebarNav.getByRole("button", { name: /^BYOK\b/i }));
+    expect(screen.queryByRole("heading", { name: "Alpha Workspace" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Beta Workspace" })).toBeInTheDocument();
+
+    fireEvent.click(sidebarNav.getByRole("button", { name: /^All Workspaces/i }));
+    expect(screen.getByRole("heading", { name: "Alpha Workspace" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Beta Workspace" })).toBeInTheDocument();
+
+    fireEvent.click(sidebarNav.getByRole("button", { name: /^Search/i }));
+    expect(await screen.findByRole("dialog", { name: /Command palette/i })).toBeInTheDocument();
   });
 });

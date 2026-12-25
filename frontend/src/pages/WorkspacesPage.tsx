@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
@@ -8,10 +8,13 @@ import {
   Database,
   Edit3,
   FolderKanban,
+  Hash,
   KeyRound,
   Layers,
-  LayoutGrid,
+  LayoutDashboard,
   Loader2,
+  LogIn,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,15 +23,21 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Terminal,
   Trash2,
   X,
 } from "lucide-react";
 import { CommandPalette, isMacPlatform } from "../components/app/CommandPalette";
 import { UserProfileMenu } from "../components/app/UserProfileMenu";
-import { QueryMindLogo } from "../components/brand/QueryMindLogo";
 import { Badge } from "../components/ui/badge";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card } from "../components/ui/card";
+import {
+  DashboardSidebar,
+  type NavGroupData,
+  type NavItemData,
+  type WorkspaceOption,
+} from "../components/ui/dashboard-sidebar";
 import { Dialog, DialogContent } from "../components/ui/dialog";
 import { Select } from "../components/ui/select";
 import { WorkspacesSkeleton } from "../components/ui/skeleton";
@@ -51,9 +60,17 @@ const AI_MODE_LABELS: Record<AiModePreference, string> = {
 const LAST_WORKSPACE_KEY = "qm-last-workspace-id";
 
 export function WorkspacesPage() {
-  const { authError, getIdToken } = useAuth();
+  const { authError, getIdToken, isLocalSession, signOut } = useAuth();
+  const navigate = useNavigate();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(LAST_WORKSPACE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
   const [connectionsByWorkspace, setConnectionsByWorkspace] = useState<
     Record<string, ConnectionDto[]>
   >({});
@@ -99,11 +116,24 @@ export function WorkspacesPage() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if (event.altKey && event.key === ",") {
+        event.preventDefault();
+        navigate("/settings");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (workspaces.length === 0) {
+      if (activeWorkspaceId) setActiveWorkspaceId("");
+      return;
+    }
+    if (!workspaces.some((w) => w.id === activeWorkspaceId)) {
+      setActiveWorkspaceId(workspaces[0].id);
+    }
+  }, [workspaces, activeWorkspaceId]);
 
   const loadWorkspaces = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -258,113 +288,166 @@ export function WorkspacesPage() {
     }
   }
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col bg-[var(--qm-bg-secondary)]">
-      {/* Brand Header */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--qm-border)] px-4">
-        <Link to="/" className="min-w-0">
-          <QueryMindLogo size="sm" />
-        </Link>
-        <button
-          type="button"
-          onClick={() => {
-            toggleDesktopSidebar(false);
-            setMobileNavOpen(false);
-          }}
-          aria-label="Collapse sidebar"
-          title="Collapse sidebar"
-          className="rounded-md p-1.5 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
-        >
-          <PanelLeftClose className="hidden h-4 w-4 lg:block" />
-          <X className="h-4 w-4 lg:hidden" />
-        </button>
-      </div>
+  const workspaceOptions = useMemo<WorkspaceOption[]>(
+    () =>
+      workspaces.map((ws) => ({
+        id: ws.id,
+        name: ws.name,
+        subtitle: AI_MODE_LABELS[ws.aiModePreference] || ws.aiModePreference,
+      })),
+    [workspaces],
+  );
 
-      {/* Primary action */}
-      <div className="shrink-0 p-3">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileNavOpen(false);
-            openCreateDialog();
-          }}
-          className="flex w-full items-center justify-between rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)] transition-colors hover:border-[var(--qm-accent)] cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-2">
-            <Plus className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
-            New Workspace
-          </span>
-        </button>
-      </div>
+  const activeWorkspace = useMemo(
+    () => workspaces.find((ws) => ws.id === activeWorkspaceId) ?? workspaces[0] ?? null,
+    [workspaces, activeWorkspaceId],
+  );
 
-      {/* Scrollable sidebar nav */}
-      <div className="flex-1 space-y-5 overflow-y-auto px-3 pb-3">
-        <nav aria-label="Workspace navigation" className="space-y-1">
-          <p className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
-            Navigation
-          </p>
-          <Link
-            to="/workspaces"
-            onClick={() => setMobileNavOpen(false)}
-            aria-current="page"
-            className="flex items-center gap-2.5 rounded-lg border border-[var(--qm-accent)]/40 bg-[var(--qm-accent-soft)] px-3 py-2 text-sm font-medium text-[var(--qm-text)]"
-          >
-            <LayoutGrid className="h-4 w-4 text-[var(--qm-accent)]" />
-            Workspaces
-          </Link>
-          <Link
-            to="/settings"
-            onClick={() => setMobileNavOpen(false)}
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-          >
-            <Settings className="h-4 w-4 text-[var(--qm-text-muted)]" />
-            Settings
-          </Link>
-          <Link
-            to="/settings?tab=security"
-            onClick={() => setMobileNavOpen(false)}
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-          >
-            <KeyRound className="h-4 w-4 text-[var(--qm-text-muted)]" />
-            API Key Vault
-          </Link>
-        </nav>
+  const activeNavId =
+    modeFilter === "QUERYMIND_API"
+      ? "filter-managed"
+      : modeFilter === "BYOK"
+        ? "filter-byok"
+        : "filter-all";
 
-        {workspaces.length > 0 ? (
-          <div className="space-y-1 border-t border-[var(--qm-border)] pt-4">
-            <p className="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
-              Quick Open
-            </p>
-            {workspaces.map((ws) => (
-              <Link
-                key={ws.id}
-                to={`/workspaces/${ws.id}`}
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  try {
-                    window.localStorage.setItem(LAST_WORKSPACE_KEY, ws.id);
-                  } catch {
-                    // ignore storage failures
-                  }
-                }}
-                className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-              >
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <Database className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
-                  <span className="truncate">{ws.name}</span>
-                </span>
-                <ArrowRight className="h-3 w-3 shrink-0 opacity-60" />
-              </Link>
-            ))}
-          </div>
-        ) : null}
-      </div>
+  const activeViewLabel =
+    modeFilter === "QUERYMIND_API"
+      ? "Managed API"
+      : modeFilter === "BYOK"
+        ? "BYOK"
+        : "Workspaces";
 
-      {/* Bottom account/profile menu */}
-      <div className="shrink-0 border-t border-[var(--qm-border)] p-2.5">
-        <UserProfileMenu compact placement="top" />
-      </div>
-    </div>
+  const navGroups = useMemo<NavGroupData[]>(() => {
+    const workspaceItems: NavItemData[] = [
+      {
+        id: "filter-managed",
+        title: "Managed API",
+        icon: Database,
+        badge: stats.managedCount > 0 ? stats.managedCount : undefined,
+      },
+      {
+        id: "filter-byok",
+        title: "BYOK",
+        icon: KeyRound,
+        badge: stats.byokCount > 0 ? stats.byokCount : undefined,
+      },
+    ];
+
+    if (workspaces.length > 0) {
+      workspaceItems.push({
+        id: "studio-list",
+        title: "Query Studio",
+        icon: FolderKanban,
+        defaultOpen: true,
+        children: workspaces.map((ws) => ({
+          id: `open-ws:${ws.id}`,
+          title: ws.name,
+          icon: Hash,
+          badge: connectionsByWorkspace[ws.id]?.length || undefined,
+        })),
+      });
+    }
+
+    return [
+      {
+        items: [
+          {
+            id: "search",
+            title: "Search",
+            icon: Search,
+            shortcut: `${modKey}+K`,
+          },
+          {
+            id: "filter-all",
+            title: "All Workspaces",
+            icon: LayoutDashboard,
+            badge: workspaces.length > 0 ? workspaces.length : undefined,
+          },
+        ],
+      },
+      {
+        heading: "Workspaces",
+        items: workspaceItems,
+      },
+      {
+        heading: "Governance",
+        items: [
+          {
+            id: "vault",
+            title: "API Key Vault",
+            icon: ShieldCheck,
+          },
+          {
+            id: "shortcuts",
+            title: "Shortcuts & Macros",
+            icon: Terminal,
+          },
+        ],
+      },
+    ];
+  }, [workspaces, connectionsByWorkspace, stats.managedCount, stats.byokCount, modKey]);
+
+  const bottomItems = useMemo<NavItemData[]>(
+    () => [
+      {
+        id: "settings",
+        title: "Settings",
+        icon: Settings,
+        shortcut: "Alt+,",
+      },
+      {
+        id: "auth-action",
+        title: isLocalSession ? "Sign in" : "Log out",
+        icon: isLocalSession ? LogIn : LogOut,
+      },
+    ],
+    [isLocalSession],
+  );
+
+  const handleWorkspaceSwitch = useCallback((wsId: string) => {
+    setActiveWorkspaceId(wsId);
+    setMobileNavOpen(false);
+    try {
+      window.localStorage.setItem(LAST_WORKSPACE_KEY, wsId);
+    } catch {
+      // ignore storage failures
+    }
+  }, []);
+
+  const handleSidebarSelect = useCallback(
+    (id: string) => {
+      setMobileNavOpen(false);
+      if (id === "search") {
+        setPaletteOpen(true);
+      } else if (id === "filter-all") {
+        setModeFilter("ALL");
+      } else if (id === "filter-managed") {
+        setModeFilter("QUERYMIND_API");
+      } else if (id === "filter-byok") {
+        setModeFilter("BYOK");
+      } else if (id.startsWith("open-ws:")) {
+        const wsId = id.slice("open-ws:".length);
+        try {
+          window.localStorage.setItem(LAST_WORKSPACE_KEY, wsId);
+        } catch {
+          // ignore storage failures
+        }
+        navigate(`/workspaces/${wsId}`);
+      } else if (id === "vault") {
+        navigate("/settings?tab=security");
+      } else if (id === "shortcuts") {
+        navigate("/settings?tab=shortcuts");
+      } else if (id === "settings") {
+        navigate("/settings");
+      } else if (id === "auth-action") {
+        if (isLocalSession) {
+          void signOut().then(() => navigate("/login"));
+        } else {
+          void signOut();
+        }
+      }
+    },
+    [isLocalSession, navigate, signOut],
   );
 
   return (
@@ -372,11 +455,32 @@ export function WorkspacesPage() {
       {/* Desktop Full-Height Collapsible Sidebar */}
       <aside
         aria-label="Workspaces sidebar"
-        className={`hidden h-full shrink-0 border-r border-[var(--qm-border)] transition-[width] duration-200 lg:block ${
-          desktopSidebarOpen ? "w-[272px]" : "w-0 overflow-hidden border-r-0"
+        className={`hidden h-full shrink-0 overflow-hidden bg-[var(--qm-bg-secondary)] transition-all duration-300 ease-in-out lg:block ${
+          desktopSidebarOpen
+            ? "w-[260px] border-r border-[var(--qm-border)] opacity-100"
+            : "w-0 border-r-0 opacity-0"
         }`}
       >
-        <div className="h-full w-[272px]">{sidebarContent}</div>
+        <DashboardSidebar
+          className="w-[260px] border-none"
+          ariaLabel="Workspace navigation"
+          workspaces={workspaceOptions}
+          activeWorkspaceId={activeWorkspaceId}
+          onWorkspaceSelect={handleWorkspaceSwitch}
+          onCreateWorkspace={() => {
+            setMobileNavOpen(false);
+            openCreateDialog();
+          }}
+          workspaceFallback={{
+            name: "QueryMind AI",
+            subtitle: "No workspaces yet",
+          }}
+          navGroups={navGroups}
+          bottomItems={bottomItems}
+          activeId={activeNavId}
+          onSelect={handleSidebarSelect}
+          footer={<UserProfileMenu compact placement="top" />}
+        />
       </aside>
 
       {/* Mobile Slide-Over Sidebar */}
@@ -388,8 +492,37 @@ export function WorkspacesPage() {
             aria-label="Close navigation backdrop"
             className="fixed inset-0 bg-[var(--qm-backdrop)]"
           />
-          <aside className="relative z-10 h-full w-[272px] max-w-[85vw] border-r border-[var(--qm-border)]">
-            {sidebarContent}
+          <aside className="relative z-10 h-full w-[260px] max-w-[85vw] border-r border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]">
+            <DashboardSidebar
+              className="w-full border-none"
+              ariaLabel="Workspace navigation"
+              workspaces={workspaceOptions}
+              activeWorkspaceId={activeWorkspaceId}
+              onWorkspaceSelect={handleWorkspaceSwitch}
+              onCreateWorkspace={() => {
+                setMobileNavOpen(false);
+                openCreateDialog();
+              }}
+              workspaceFallback={{
+                name: "QueryMind AI",
+                subtitle: "No workspaces yet",
+              }}
+              navGroups={navGroups}
+              bottomItems={bottomItems}
+              activeId={activeNavId}
+              onSelect={handleSidebarSelect}
+              headerExtra={
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="cursor-pointer rounded-md p-1.5 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              }
+              footer={<UserProfileMenu compact placement="top" />}
+            />
           </aside>
         </div>
       ) : null}
@@ -403,24 +536,32 @@ export function WorkspacesPage() {
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
-              className="rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] lg:hidden cursor-pointer"
+              className="cursor-pointer rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
-            {!desktopSidebarOpen ? (
-              <button
-                type="button"
-                onClick={() => toggleDesktopSidebar(true)}
-                aria-label="Expand sidebar"
-                title="Expand sidebar"
-                className="hidden rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] lg:inline-flex cursor-pointer"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </button>
-            ) : null}
-            <span className="truncate text-sm font-semibold text-[var(--qm-text)]">
-              Workspace Dashboard
-            </span>
+            <button
+              type="button"
+              onClick={() => toggleDesktopSidebar(!desktopSidebarOpen)}
+              aria-label={desktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+              title={desktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+              className="hidden cursor-pointer rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] lg:inline-flex"
+            >
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.5} />
+              ) : (
+                <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.5} />
+              )}
+            </button>
+            <div className="flex min-w-0 items-center gap-2 text-sm text-[var(--qm-text-muted)]">
+              <span className="hidden truncate sm:inline">
+                {activeWorkspace?.name ?? "QueryMind AI"}
+              </span>
+              <span className="hidden sm:inline">/</span>
+              <span className="truncate font-medium text-[var(--qm-text)]">
+                {activeViewLabel}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

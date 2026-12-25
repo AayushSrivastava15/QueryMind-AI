@@ -17,7 +17,7 @@ export function QueryMindLogo({
       <QueryMindCubeIcon className={cn(iconSize, "shrink-0 text-[var(--qm-text)]")} />
       {showText ? (
         <span className="font-[var(--font-display)] text-[15px] font-semibold tracking-tight text-[var(--qm-text)]">
-          QueryMind <span className="text-[var(--qm-accent)]">AI</span>
+          QueryMind <span className="text-[var(--qm-accent-secondary)]">AI</span>
         </span>
       ) : null}
     </span>

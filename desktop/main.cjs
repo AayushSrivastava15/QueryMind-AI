@@ -45,7 +45,7 @@ if (!gotSingleInstanceLock) {
 
 const TITLEBAR_COLORS = {
   light: { color: "#dce3e7", symbolColor: "#1f2933" },
-  dark: { color: "#111722", symbolColor: "#e8edf3" },
+  dark: { color: "#0a0a0a", symbolColor: "#f5f5f5" },
 };
 
 function focusMainWindow() {
@@ -393,7 +393,7 @@ async function boot() {
     minWidth: 980,
     minHeight: 640,
     show: false,
-    backgroundColor: "#0b0f16",
+    backgroundColor: "#000000",
     title: "QueryMind AI",
     icon: path.join(__dirname, "icon.png"),
     autoHideMenuBar: true,
