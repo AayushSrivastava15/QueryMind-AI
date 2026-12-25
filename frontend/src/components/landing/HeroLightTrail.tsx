@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, useMotionValue, useReducedMotion } from "motion/react";
 
 interface Point {
   x: number;
@@ -50,10 +50,13 @@ function buildBranchPath(cx: number, vh: number, lower: Point, upper: Point): st
   ].join(" ");
 }
 
-function measureTrail(hero: HTMLElement): TrailGeometry {
+function getScrollTop(scrollEl: HTMLElement | null): number {
+  return Math.max(window.scrollY, scrollEl?.scrollTop ?? 0);
+}
+
+function measureTrail(hero: HTMLElement, scrollTop: number): TrailGeometry {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const scrollY = window.scrollY;
   const cx = vw / 2;
   const bottomY = vh + 12;
   const topY = -12;
@@ -76,10 +79,10 @@ function measureTrail(hero: HTMLElement): TrailGeometry {
     };
   }
 
-  const askPt = toInnerAnchor(askRect, "left", scrollY);
-  const validatePt = toInnerAnchor(validateRect, "left", scrollY);
-  const generatePt = toInnerAnchor(generateRect, "right", scrollY);
-  const executePt = toInnerAnchor(executeRect, "right", scrollY);
+  const askPt = toInnerAnchor(askRect, "left", scrollTop);
+  const validatePt = toInnerAnchor(validateRect, "left", scrollTop);
+  const generatePt = toInnerAnchor(generateRect, "right", scrollTop);
+  const executePt = toInnerAnchor(executeRect, "right", scrollTop);
 
   return {
     vw,
@@ -98,8 +101,7 @@ function measureTrail(hero: HTMLElement): TrailGeometry {
 
 export function HeroLightTrail({ heroRef }: { heroRef: RefObject<HTMLElement | null> }) {
   const prefersReducedMotion = useReducedMotion();
-  const { scrollY } = useScroll();
-  const opacity = useTransform(scrollY, [0, 140], [1, 0]);
+  const opacity = useMotionValue(1);
   const [geometry, setGeometry] = useState<TrailGeometry | null>(null);
 
   useEffect(() => {
@@ -107,19 +109,30 @@ export function HeroLightTrail({ heroRef }: { heroRef: RefObject<HTMLElement | n
     const hero = heroRef.current;
     if (!hero) return;
 
+    const scrollEl = hero.closest<HTMLElement>("[data-app-scroll-container]");
+
+    const syncScrollOpacity = () => {
+      const scrolled = getScrollTop(scrollEl);
+      opacity.set(Math.max(0, Math.min(1, 1 - scrolled / 90)));
+    };
+
     let rafId = 0;
     const update = () => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         if (!heroRef.current) return;
-        setGeometry(measureTrail(heroRef.current));
+        setGeometry(measureTrail(heroRef.current, getScrollTop(scrollEl)));
+        syncScrollOpacity();
       });
     };
 
+    syncScrollOpacity();
     update();
     // Re-measure once after entrance card animations settle so anchors align with final edges.
     const settleTimer = window.setTimeout(update, 650);
 
+    window.addEventListener("scroll", syncScrollOpacity, { passive: true, capture: true });
+    scrollEl?.addEventListener("scroll", syncScrollOpacity, { passive: true });
     window.addEventListener("resize", update, { passive: true });
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
@@ -130,10 +143,12 @@ export function HeroLightTrail({ heroRef }: { heroRef: RefObject<HTMLElement | n
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(settleTimer);
+      window.removeEventListener("scroll", syncScrollOpacity, { capture: true });
+      scrollEl?.removeEventListener("scroll", syncScrollOpacity);
       window.removeEventListener("resize", update);
       observer?.disconnect();
     };
-  }, [heroRef, prefersReducedMotion]);
+  }, [heroRef, opacity, prefersReducedMotion]);
 
   if (prefersReducedMotion || !geometry) {
     return null;
