@@ -2337,86 +2337,6 @@ export function WorkspaceStudioPage() {
           </div>
         ) : null}
 
-        {/* Dismissible alert & probe banners */}
-        {bannerError ? (
-          <div
-            role="alert"
-            className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl items-start justify-between gap-2.5 rounded-lg border border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] px-4 py-2.5 text-xs text-[var(--qm-error)]"
-          >
-            <span className="inline-flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              {bannerError}
-            </span>
-            <button
-              type="button"
-              onClick={() => setBannerError(null)}
-              aria-label="Dismiss error"
-              className="cursor-pointer hover:opacity-80"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : null}
-
-        {bannerSuccess ? (
-          <div
-            role="status"
-            aria-live="polite"
-            onMouseEnter={() => setSuccessHovered(true)}
-            onMouseLeave={() => setSuccessHovered(false)}
-            className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl items-center justify-between gap-4 rounded-xl border border-[var(--qm-success)]/45 bg-[var(--qm-success-soft)] px-5 py-3 shadow-[var(--qm-shadow-sm)]"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--qm-success)]" />
-              <p className="text-sm font-semibold text-[var(--qm-success)]">
-                {bannerSuccess}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSuccessHovered(false);
-                setBannerSuccess(null);
-              }}
-              className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-[var(--qm-success)] transition-colors hover:bg-[var(--qm-success)]/15 cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
-
-        {probeMessage && !connDialogOpen ? (
-          <div
-            role="status"
-            aria-live="polite"
-            onMouseEnter={() => setProbeHovered(true)}
-            onMouseLeave={() => setProbeHovered(false)}
-            className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl items-center justify-between gap-4 rounded-xl border border-[var(--qm-success)]/45 bg-[var(--qm-success-soft)] px-5 py-3 shadow-[var(--qm-shadow-sm)]"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--qm-success)]" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[var(--qm-success)]">
-                  {probeMessage.message}
-                </p>
-                <p className="truncate text-xs text-[var(--qm-text-secondary)]">
-                  {probeMessage.latencyMs}ms · {probeMessage.serverVersion}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setProbeHovered(false);
-                setProbeMessage(null);
-              }}
-              className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-[var(--qm-success)] transition-colors hover:bg-[var(--qm-success)]/15 cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
-
         {/* Scrollable central AI + SQL workspace (full-height behind floating composer) */}
         <div
           ref={splitContainerRef}
@@ -2426,6 +2346,104 @@ export function WorkspaceStudioPage() {
               : "flex-col lg:flex-row"
           }`}
         >
+          {/* Floating toast overlay for alerts, success & connection probes (never shifts layout) */}
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center gap-2 px-4">
+            <AnimatePresence>
+              {bannerError ? (
+                <motion.div
+                  key="banner-error"
+                  role="alert"
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-auto flex w-full max-w-xl items-start justify-between gap-2.5 rounded-xl border border-[var(--qm-error)]/40 bg-[var(--qm-surface-elevated)]/95 px-4 py-2.5 text-xs text-[var(--qm-error)] shadow-[var(--qm-shadow-lg)] backdrop-blur-md"
+                >
+                  <span className="inline-flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    {bannerError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBannerError(null)}
+                    aria-label="Dismiss error"
+                    className="shrink-0 cursor-pointer rounded p-0.5 hover:bg-[var(--qm-error-soft)] hover:opacity-90"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </motion.div>
+              ) : null}
+
+              {bannerSuccess ? (
+                <motion.div
+                  key="banner-success"
+                  role="status"
+                  aria-live="polite"
+                  onMouseEnter={() => setSuccessHovered(true)}
+                  onMouseLeave={() => setSuccessHovered(false)}
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-4 rounded-xl border border-[var(--qm-success)]/45 bg-[var(--qm-surface-elevated)]/95 px-4 py-2.5 shadow-[var(--qm-shadow-lg)] backdrop-blur-md"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--qm-success)]" />
+                    <p className="text-xs font-semibold text-[var(--qm-success)] sm:text-sm">
+                      {bannerSuccess}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuccessHovered(false);
+                      setBannerSuccess(null);
+                    }}
+                    className="shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-[var(--qm-success)] transition-colors hover:bg-[var(--qm-success-soft)]"
+                  >
+                    Dismiss
+                  </button>
+                </motion.div>
+              ) : null}
+
+              {probeMessage && !connDialogOpen ? (
+                <motion.div
+                  key="probe-message"
+                  role="status"
+                  aria-live="polite"
+                  onMouseEnter={() => setProbeHovered(true)}
+                  onMouseLeave={() => setProbeHovered(false)}
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-4 rounded-xl border border-[var(--qm-success)]/45 bg-[var(--qm-surface-elevated)]/95 px-4 py-2.5 shadow-[var(--qm-shadow-lg)] backdrop-blur-md"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--qm-success)]" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[var(--qm-success)] sm:text-sm">
+                        {probeMessage.message}
+                      </p>
+                      <p className="truncate text-xs text-[var(--qm-text-secondary)]">
+                        {probeMessage.latencyMs}ms · {probeMessage.serverVersion}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProbeHovered(false);
+                      setProbeMessage(null);
+                    }}
+                    className="shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-[var(--qm-success)] transition-colors hover:bg-[var(--qm-success-soft)]"
+                  >
+                    Dismiss
+                  </button>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
           {/* Independent AI Chat Pane — smoothly collapsed via flex/opacity to preserve all messages, streams & scroll */}
           <div
             aria-hidden={sqlWs.layoutMode === "sql" || undefined}
