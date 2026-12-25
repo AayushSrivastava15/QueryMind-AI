@@ -7,6 +7,24 @@ export interface ExternalAuthResultPayload {
   readonly message?: string | null;
 }
 
+export interface DesktopUpdateState {
+  readonly state:
+    | "idle"
+    | "checking"
+    | "available"
+    | "downloading"
+    | "downloaded"
+    | "up-to-date"
+    | "error";
+  readonly currentVersion: string;
+  readonly version: string | null;
+  readonly percent: number;
+  readonly mode: "native" | "external";
+  readonly downloadUrl: string | null;
+  readonly message: string | null;
+  readonly silent: boolean;
+}
+
 export interface QueryMindDesktopBridge {
   readonly isDesktop: boolean;
   readonly apiBaseUrl: string;
@@ -18,6 +36,13 @@ export interface QueryMindDesktopBridge {
   readonly cancelExternalAuth?: () => Promise<{ ok: boolean }>;
   readonly onExternalAuthResult?: (
     callback: (payload: ExternalAuthResultPayload) => void,
+  ) => () => void;
+  readonly getUpdateState?: () => Promise<DesktopUpdateState>;
+  readonly checkForUpdates?: () => Promise<DesktopUpdateState>;
+  readonly downloadUpdate?: () => Promise<{ ok: boolean }>;
+  readonly quitAndInstall?: () => Promise<{ ok: boolean }>;
+  readonly onUpdateStatus?: (
+    callback: (payload: DesktopUpdateState) => void,
   ) => () => void;
 }
 

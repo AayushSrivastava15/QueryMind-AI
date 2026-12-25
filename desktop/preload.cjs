@@ -27,4 +27,18 @@ contextBridge.exposeInMainWorld("querymindDesktop", {
       ipcRenderer.removeListener("qm:external-auth-result", listener);
     };
   },
+  getUpdateState: () => ipcRenderer.invoke("qm:get-update-state"),
+  checkForUpdates: () => ipcRenderer.invoke("qm:check-for-updates"),
+  downloadUpdate: () => ipcRenderer.invoke("qm:download-update"),
+  quitAndInstall: () => ipcRenderer.invoke("qm:quit-and-install"),
+  onUpdateStatus: (callback) => {
+    if (typeof callback !== "function") return () => undefined;
+    const listener = (_event, payload) => {
+      callback(payload);
+    };
+    ipcRenderer.on("qm:update-status", listener);
+    return () => {
+      ipcRenderer.removeListener("qm:update-status", listener);
+    };
+  },
 });

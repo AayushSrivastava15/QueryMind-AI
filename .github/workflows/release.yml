@@ -129,8 +129,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
+          if-no-files-found: warn
           path: |
             desktop/dist/*.exe
+            desktop/dist/*.blockmap
+            desktop/dist/latest.yml
             desktop/dist/windows-sha256.txt
 
   build-macos:
@@ -200,8 +203,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos-installer
+          if-no-files-found: warn
           path: |
             desktop/dist/*.dmg
+            desktop/dist/latest-mac.yml
             desktop/dist/macos-sha256.txt
 
   publish-release:
@@ -215,7 +220,7 @@ jobs:
       - name: Collect installers & generate SHA256SUMS.txt
         run: |
           mkdir -p dist-release
-          find release-artifacts -type f \( -name "*.exe" -o -name "*.dmg" \) -exec cp {} dist-release/ \;
+          find release-artifacts -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.blockmap" -o -name "latest.yml" -o -name "latest-mac.yml" \) -exec cp {} dist-release/ \;
           cat release-artifacts/*/*-sha256.txt > dist-release/SHA256SUMS.txt
           ls -la dist-release
       - name: Publish Release
@@ -229,4 +234,7 @@ jobs:
           files: |
             dist-release/*.exe
             dist-release/*.dmg
+            dist-release/*.blockmap
+            dist-release/latest.yml
+            dist-release/latest-mac.yml
             dist-release/SHA256SUMS.txt

@@ -6,6 +6,30 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require("electron-updater"));
+} catch {
+  // Optional in unpackaged dev runs before dependencies are installed
+}
+
+const GITHUB_RELEASES_LATEST_URL =
+  "https://api.github.com/repos/AayushSrivastava15/QueryMind-AI/releases/latest";
+const UPDATE_CHECK_DELAY_MS = 6000;
+
+let currentUpdateState = {
+  state: "idle",
+  currentVersion: app.getVersion(),
+  version: null,
+  percent: 0,
+  mode: process.platform === "win32" && app.isPackaged ? "native" : "external",
+  downloadUrl: null,
+  message: null,
+  silent: false,
+};
+let updaterConfigured = false;
+let updateCheckInFlight = false;
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -468,7 +492,211 @@ async function boot() {
   });
 
   await mainWindow.loadURL(`http://localhost:${uiPort}/`);
+  setTimeout(() => {
+    void checkForUpdates(true);
+  }, UPDATE_CHECK_DELAY_MS);
 }
+
+function broadcastUpdateState(partial) {
+  currentUpdateState = {
+    ...currentUpdateState,
+    currentVersion: app.getVersion(),
+    ...partial,
+  };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("qm:update-status", currentUpdateState);
+  }
+}
+
+function parseSemver(raw) {
+  const clean = String(raw || "").trim().replace(/^v/i, "").split("-")[0];
+  const parts = clean.split(".").map((n) => Number.parseInt(n, 10));
+  if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return null;
+  return parts.slice(0, 3);
+}
+
+function isNewerVersion(candidate, current) {
+  const a = parseSemver(candidate);
+  const b = parseSemver(current);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] > b[i]) return true;
+    if (a[i] < b[i]) return false;
+  }
+  return false;
+}
+
+function configureAutoUpdaterIfNeeded() {
+  if (updaterConfigured || !autoUpdater || !app.isPackaged || process.platform !== "win32") {
+    return;
+  }
+  updaterConfigured = true;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("checking-for-update", () => {
+    broadcastUpdateState({ state: "checking", percent: 0, message: null });
+  });
+  autoUpdater.on("update-available", (info) => {
+    broadcastUpdateState({
+      state: "available",
+      version: String(info?.version || "").replace(/^v/i, "") || null,
+      mode: "native",
+      downloadUrl: null,
+      percent: 0,
+      message: null,
+    });
+  });
+  autoUpdater.on("update-not-available", () => {
+    broadcastUpdateState({
+      state: "up-to-date",
+      version: app.getVersion(),
+      mode: "native",
+      downloadUrl: null,
+      percent: 0,
+      message: null,
+    });
+  });
+  autoUpdater.on("download-progress", (progress) => {
+    broadcastUpdateState({
+      state: "downloading",
+      percent: Math.max(0, Math.min(100, Math.round(Number(progress?.percent || 0)))),
+      mode: "native",
+      message: null,
+    });
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    broadcastUpdateState({
+      state: "downloaded",
+      version: String(info?.version || currentUpdateState.version || "").replace(/^v/i, "") || null,
+      percent: 100,
+      mode: "native",
+      message: null,
+      silent: false,
+    });
+  });
+  autoUpdater.on("error", (err) => {
+    broadcastUpdateState({
+      state: "error",
+      percent: 0,
+      message: err?.message ? String(err.message).slice(0, 120) : "Update check failed.",
+    });
+  });
+}
+
+async function checkGithubLatestRelease(silent) {
+  broadcastUpdateState({ state: "checking", percent: 0, message: null, silent });
+  const res = await fetch(GITHUB_RELEASES_LATEST_URL, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "QueryMind-Desktop",
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Release check returned HTTP ${res.status}.`);
+  }
+  const data = await res.json();
+  const latestVersion = String(data?.tag_name || "").replace(/^v/i, "");
+  const currentVersion = app.getVersion();
+
+  if (latestVersion && isNewerVersion(latestVersion, currentVersion)) {
+    const ext = process.platform === "darwin" ? ".dmg" : ".exe";
+    const assets = Array.isArray(data?.assets) ? data.assets : [];
+    const match = assets.find(
+      (asset) =>
+        typeof asset?.name === "string" &&
+        asset.name.toLowerCase().endsWith(ext) &&
+        typeof asset?.browser_download_url === "string" &&
+        asset.browser_download_url.startsWith("https://"),
+    );
+    const fallbackUrl =
+      typeof data?.html_url === "string" && data.html_url.startsWith("https://")
+        ? data.html_url
+        : null;
+    broadcastUpdateState({
+      state: "available",
+      version: latestVersion,
+      mode: "external",
+      downloadUrl: match?.browser_download_url || fallbackUrl,
+      percent: 0,
+      message: null,
+      silent,
+    });
+    return;
+  }
+
+  broadcastUpdateState({
+    state: "up-to-date",
+    version: currentVersion,
+    mode: "external",
+    downloadUrl: null,
+    percent: 0,
+    message: null,
+    silent,
+  });
+}
+
+async function checkForUpdates(silent = false) {
+  if (updateCheckInFlight) return currentUpdateState;
+  updateCheckInFlight = true;
+  currentUpdateState = { ...currentUpdateState, silent };
+  try {
+    if (app.isPackaged && process.platform === "win32" && autoUpdater) {
+      configureAutoUpdaterIfNeeded();
+      await autoUpdater.checkForUpdates();
+    } else {
+      await checkGithubLatestRelease(silent);
+    }
+  } catch (err) {
+    broadcastUpdateState({
+      state: "error",
+      percent: 0,
+      message: err?.message ? String(err.message).slice(0, 120) : "Unable to check for updates.",
+      silent,
+    });
+  } finally {
+    updateCheckInFlight = false;
+  }
+  return currentUpdateState;
+}
+
+ipcMain.handle("qm:get-update-state", () => currentUpdateState);
+
+ipcMain.handle("qm:check-for-updates", async () => checkForUpdates(false));
+
+ipcMain.handle("qm:download-update", async () => {
+  if (currentUpdateState.mode === "native" && autoUpdater && app.isPackaged) {
+    broadcastUpdateState({ state: "downloading", percent: 0, message: null, silent: false });
+    try {
+      await autoUpdater.downloadUpdate();
+      return { ok: true };
+    } catch (err) {
+      broadcastUpdateState({
+        state: "error",
+        percent: 0,
+        message: err?.message ? String(err.message).slice(0, 120) : "Download failed.",
+        silent: false,
+      });
+      return { ok: false };
+    }
+  }
+
+  const targetUrl = currentUpdateState.downloadUrl;
+  if (typeof targetUrl === "string" && targetUrl.startsWith("https://")) {
+    await shell.openExternal(targetUrl);
+    return { ok: true };
+  }
+  return { ok: false };
+});
+
+ipcMain.handle("qm:quit-and-install", () => {
+  if (autoUpdater && app.isPackaged && process.platform === "win32") {
+    stopSidecars();
+    autoUpdater.quitAndInstall(false, true);
+    return { ok: true };
+  }
+  return { ok: false };
+});
 
 if (gotSingleInstanceLock) {
   app.whenReady().then(() => {

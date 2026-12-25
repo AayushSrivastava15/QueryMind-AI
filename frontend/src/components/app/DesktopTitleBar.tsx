@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2, RotateCw } from "lucide-react";
 import { getDesktopBridge } from "../../config/env";
+import type { DesktopUpdateState } from "../../types/desktop";
 import { useTheme } from "../theme/ThemeProvider";
 
 type MenuId = "file" | "view" | "help" | null;
@@ -16,8 +17,36 @@ export function DesktopTitleBar() {
   const navigate = useNavigate();
   const { resolvedTheme, setPreference } = useTheme();
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
+  const [updateState, setUpdateState] = useState<DesktopUpdateState | null>(null);
+  const [showTransientStatus, setShowTransientStatus] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!bridge) return;
+    let active = true;
+    void bridge.getUpdateState?.().then((initial) => {
+      if (active && initial) setUpdateState(initial);
+    });
+    const unsub = bridge.onUpdateStatus?.((next) => {
+      setUpdateState(next);
+      if (!next.silent && (next.state === "up-to-date" || next.state === "error")) {
+        setShowTransientStatus(true);
+      } else {
+        setShowTransientStatus(false);
+      }
+    });
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [bridge]);
+
+  useEffect(() => {
+    if (!showTransientStatus) return;
+    const timer = window.setTimeout(() => setShowTransientStatus(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [showTransientStatus]);
 
   useEffect(() => {
     bridge?.setTitleBarTheme?.(resolvedTheme);
@@ -205,6 +234,22 @@ export function DesktopTitleBar() {
                 >
                   Keyboard Shortcuts
                 </button>
+                <div className="my-1 h-px bg-[var(--qm-border)]" />
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void bridge.checkForUpdates?.();
+                  }}
+                >
+                  <span>Check for Updates…</span>
+                  {updateState?.currentVersion ? (
+                    <span className="text-[10px] text-[var(--qm-text-muted)]">
+                      v{updateState.currentVersion}
+                    </span>
+                  ) : null}
+                </button>
               </motion.div>
             ) : null}
           </AnimatePresence>
@@ -218,8 +263,54 @@ export function DesktopTitleBar() {
         </span>
       </div>
 
-      {/* Right spacer ensuring flex children never enter the native Minimize/Maximize/Close overlay */}
-      <div aria-hidden="true" className="w-2 shrink-0" />
+      {/* Right update pill & spacer ensuring flex children never enter native caption overlay */}
+      <div className="qm-no-drag flex items-center gap-1.5 pr-1">
+        {updateState?.state === "available" ? (
+          <button
+            type="button"
+            onClick={() => void bridge.downloadUpdate?.()}
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-[var(--qm-accent)] px-2.5 text-[11px] font-medium text-[var(--qm-accent-fg,white)] transition-opacity hover:opacity-90"
+            title={
+              updateState.mode === "native"
+                ? "Download update inside QueryMind AI"
+                : "Download latest installer from GitHub Releases"
+            }
+          >
+            <Download className="h-3 w-3 shrink-0" />
+            <span>Update{updateState.version ? ` v${updateState.version}` : ""}</span>
+          </button>
+        ) : null}
+        {updateState?.state === "downloading" ? (
+          <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--qm-border)] bg-[var(--qm-surface)] px-2.5 text-[11px] font-medium text-[var(--qm-text)]">
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+            <span>Updating {updateState.percent}%</span>
+          </span>
+        ) : null}
+        {updateState?.state === "downloaded" ? (
+          <button
+            type="button"
+            onClick={() => void bridge.quitAndInstall?.()}
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-[var(--qm-success)] px-2.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+          >
+            <RotateCw className="h-3 w-3 shrink-0" />
+            <span>Restart &amp; Update</span>
+          </button>
+        ) : null}
+        {showTransientStatus && updateState?.state === "up-to-date" ? (
+          <span className="inline-flex h-6 items-center rounded-full border border-[var(--qm-border)] bg-[var(--qm-surface)] px-2.5 text-[11px] text-[var(--qm-text-secondary)]">
+            Up to date
+          </span>
+        ) : null}
+        {showTransientStatus && updateState?.state === "error" ? (
+          <span
+            title={updateState.message ?? undefined}
+            className="inline-flex h-6 max-w-[160px] items-center truncate rounded-full border border-[var(--qm-error)]/40 bg-[var(--qm-error-soft)] px-2.5 text-[11px] text-[var(--qm-error)]"
+          >
+            Update failed
+          </span>
+        ) : null}
+        <div aria-hidden="true" className="w-1 shrink-0" />
+      </div>
     </div>
   );
 }
