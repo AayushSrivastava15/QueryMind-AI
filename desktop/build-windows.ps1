@@ -42,7 +42,7 @@ if ((-not $ResolvedFirebaseProjectId) -and (Test-Path $FrontendEnvFile)) {
 $DesktopCfg = @{ firebaseProjectId = ($ResolvedFirebaseProjectId -as [string]) } | ConvertTo-Json
 Set-Content -Path (Join-Path $ResBackend "desktop-config.json") -Value $DesktopCfg -Encoding UTF8
 
-# Optionally bundle a trimmed JDK 21 runtime using jlink so end users don't need Java installed
+# Optionally bundle a trimmed JDK 25 runtime using jlink so end users don't need Java installed
 $JlinkPath = (Get-Command jlink -ErrorAction SilentlyContinue).Source
 if ($JlinkPath) {
     Write-Host "    Bundling trimmed Java runtime via jlink..." -ForegroundColor DarkCyan
@@ -50,7 +50,7 @@ if ($JlinkPath) {
         --strip-debug --no-man-pages --no-header-files --compress=zip-6 `
         --output (Join-Path $ResBackend "runtime")
 } else {
-    Write-Warning "jlink not found in PATH. End users will need Java 21 installed."
+    Write-Warning "jlink not found in PATH. End users will need Java 25 installed."
 }
 
 if (-not $SkipInstaller) {
