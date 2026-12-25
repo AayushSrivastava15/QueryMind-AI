@@ -238,17 +238,28 @@ export function useSqlWorkspaceState(
 
   const createTab = useCallback(
     (initialSql = "", title?: string, connectionId?: string | null) => {
-      let createdId = "";
+      const id = makeTabId();
+      const now = new Date().toISOString();
       setTabs((prev) => {
         const nextNum = prev.length + 1;
-        const tab = createEmptyTab(nextNum, connectionId ?? defaultConnectionId, initialSql, title);
-        createdId = tab.id;
+        const tab: SqlTab = {
+          id,
+          title: title ?? `Query ${nextNum}`,
+          sql: initialSql,
+          savedSql: initialSql,
+          connectionId: connectionId ?? defaultConnectionId,
+          activeDrawerTab: "results",
+          governance: null,
+          execution: null,
+          resultPage: null,
+          messages: [],
+          errorLine: null,
+          updatedAt: now,
+        };
         return [...prev, tab];
       });
-      if (createdId) {
-        setActiveTabId(createdId);
-      }
-      return createdId;
+      setActiveTabId(id);
+      return id;
     },
     [defaultConnectionId],
   );

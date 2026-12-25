@@ -256,4 +256,73 @@ describe("WorkspaceStudioPage", () => {
     expect(screen.queryByText(/Open in New SQL Tab/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Clarification Needed/i)).not.toBeInTheDocument();
   });
+
+  it("supports Chrome-style workspace tabs: add, switch to AI Chat, and close", async () => {
+    window.localStorage.clear();
+
+    render(
+      <MemoryRouter initialEntries={["/workspaces/ws-1"]}>
+        <Routes>
+          <Route path="/workspaces/:workspaceId" element={<WorkspaceStudioPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Sales PG")).length).toBeGreaterThanOrEqual(1);
+
+    const chatTab = screen.getByRole("tab", { name: /AI Chat/i });
+    expect(chatTab).toHaveAttribute("aria-selected", "true");
+
+    // Add a new SQL tab with "+"
+    fireEvent.click(screen.getByRole("button", { name: "New SQL tab" }));
+    const query2Tab = await screen.findByRole("tab", { name: /Query 2/i });
+    expect(query2Tab).toHaveAttribute("aria-selected", "true");
+    expect(chatTab).toHaveAttribute("aria-selected", "false");
+
+    // Switch back to AI Chat tab
+    fireEvent.click(chatTab);
+    expect(chatTab).toHaveAttribute("aria-selected", "true");
+
+    // Close Query 2 tab
+    fireEvent.click(screen.getByRole("button", { name: "Close Query 2" }));
+    expect(screen.queryByRole("tab", { name: /Query 2/i })).not.toBeInTheDocument();
+  });
+
+  it("opens Saved Query in a new tab and applies saved Database Preferences to Add Connection", async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem(
+      "qm.user.preferences.v1",
+      JSON.stringify({
+        defaultAiMode: "QUERYMIND_API",
+        defaultLocalRuntime: "ollama",
+        defaultEngine: "ORACLE",
+        defaultSslMode: "VERIFY_FULL",
+        defaultEnvironment: "Production",
+      }),
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/workspaces/ws-1",
+            state: { openSql: "SELECT 1 FROM dual", openSqlTitle: "Health Check" },
+          },
+        ]}
+      >
+        <Routes>
+          <Route path="/workspaces/:workspaceId" element={<WorkspaceStudioPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Sales PG")).length).toBeGreaterThanOrEqual(1);
+
+    const savedTab = await screen.findByRole("tab", { name: /Health Check/i });
+    expect(savedTab).toHaveAttribute("aria-selected", "true");
+
+    // Add Connection modal should inherit saved Oracle + 1521 + VERIFY_FULL defaults
+    fireEvent.click(screen.getByRole("button", { name: /Add Connection/i }));
+    expect(await screen.findByLabelText(/Port/i)).toHaveValue(1521);
+  });
 });

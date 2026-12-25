@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUpDown,
+  Bookmark,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -119,6 +120,8 @@ export interface SqlWorkspacePanelProps {
   onResetEditorResultsRatio: () => void;
   onToggleDrawerCollapsed: () => void;
   onAskAiAboutSql?: (prompt: string) => void;
+  hideTabBar?: boolean;
+  onSaveQueryToLibrary?: (tab: SqlTab) => void;
 }
 
 /**
@@ -159,6 +162,8 @@ export function SqlWorkspacePanel({
   onResetEditorResultsRatio,
   onToggleDrawerCollapsed,
   onAskAiAboutSql,
+  hideTabBar = false,
+  onSaveQueryToLibrary,
 }: SqlWorkspacePanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cancelledRef = useRef(false);
@@ -433,7 +438,8 @@ export function SqlWorkspacePanel({
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[var(--qm-bg)]"
       aria-label="SQL Workspace"
     >
-      {/* Multi-Tab Bar */}
+      {/* Multi-Tab Bar (hidden when WorkspaceStudioPage renders the unified Chrome-style tab strip) */}
+      {!hideTabBar ? (
       <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => {
@@ -556,6 +562,7 @@ export function SqlWorkspacePanel({
           </button>
         </div>
       </div>
+      ) : null}
 
       {/* IDE Action Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--qm-border)] bg-[var(--qm-surface)] px-2.5 py-1.5">
@@ -621,6 +628,23 @@ export function SqlWorkspacePanel({
             )}
             <span className="hidden sm:inline">{copiedKey === "sql" ? "Copied" : "Copy"}</span>
           </Button>
+          {onSaveQueryToLibrary ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!activeTab.sql.trim()}
+              onClick={() => {
+                onSaveQueryToLibrary(activeTab);
+                onPushMessage(activeTab.id, makeMessage("info", "Saved to Saved Queries"));
+              }}
+              title="Save query to Saved Queries library"
+              className="h-7 px-2 text-xs"
+            >
+              <Bookmark className="h-3 w-3" />
+              <span className="hidden sm:inline">Save</span>
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex min-w-0 items-center gap-2">

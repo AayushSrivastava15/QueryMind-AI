@@ -262,6 +262,7 @@ export function SavedQueriesPage() {
                   {item.workspaceId ? (
                     <Link
                       to={`/workspaces/${item.workspaceId}`}
+                      state={{ openSql: item.sql, openSqlTitle: item.name }}
                       onClick={() => setLastWorkspaceId(item.workspaceId)}
                       className={buttonVariants({ variant: "secondary", size: "sm" })}
                     >
@@ -308,6 +309,7 @@ export function SavedQueriesPage() {
                   </Button>
                   <Link
                     to={`/workspaces/${workspace.id}`}
+                    state={{ openSql: tab.sql, openSqlTitle: tab.title }}
                     onClick={() => setLastWorkspaceId(workspace.id)}
                     className={buttonVariants({ variant: "secondary", size: "sm" })}
                   >
