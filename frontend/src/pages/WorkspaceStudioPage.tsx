@@ -36,10 +36,8 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
-  PanelBottom,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRight,
   Pencil,
   Play,
   PlugZap,
@@ -136,7 +134,6 @@ import type {
   SslMode,
   WorkspaceDto,
 } from "../types/api";
-import type { SqlTab } from "../types/sqlWorkspace";
 
 const SIDEBAR_STORAGE_KEY = "qm-studio-sidebar-open";
 const SIDEBAR_WIDE_STORAGE_KEY = "qm-studio-sidebar-wide";
@@ -265,9 +262,6 @@ export function WorkspaceStudioPage() {
     sql: string;
     connectionId: string | null;
   } | null>(null);
-  const [renamingStudioTabId, setRenamingStudioTabId] = useState<string | null>(null);
-  const [studioTabRenameDraft, setStudioTabRenameDraft] = useState("");
-  const [studioCloseTabConfirm, setStudioCloseTabConfirm] = useState<SqlTab | null>(null);
   const handledOpenSqlRef = useRef<string | null>(null);
   const sqlWs = useSqlWorkspaceState(workspaceId, activeConnectionId);
 
@@ -2287,191 +2281,6 @@ export function WorkspaceStudioPage() {
           </div>
         </header>
 
-        {/* Unified Chrome-style Workspace Tab Bar */}
-        <div className="flex shrink-0 items-end justify-between gap-2 border-b border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2 pt-1.5">
-          <div
-            role="tablist"
-            aria-label="Workspace tabs"
-            className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {/* AI Chat Tab */}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sqlWs.layoutMode === "chat"}
-              onClick={() => sqlWs.setLayoutMode("chat")}
-              className={`relative flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-xs transition-colors ${
-                sqlWs.layoutMode === "chat"
-                  ? "-mb-px border-[var(--qm-border)] bg-[var(--qm-bg)] font-medium text-[var(--qm-text)]"
-                  : "border-transparent text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)]/70 hover:text-[var(--qm-text)]"
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
-              <span className="max-w-[140px] truncate">
-                {activeSession?.title || "AI Chat"}
-              </span>
-            </button>
-
-            {/* SQL Query Tabs */}
-            {sqlWs.tabs.map((tab) => {
-              const isActive =
-                sqlWs.layoutMode !== "chat" && tab.id === sqlWs.activeTab.id;
-              const isDirty = tab.sql !== tab.savedSql;
-
-              const handleClose = () => {
-                if (isDirty) {
-                  setStudioCloseTabConfirm(tab);
-                  return;
-                }
-                const wasLastTab = sqlWs.tabs.length <= 1;
-                sqlWs.closeTab(tab.id);
-                if (wasLastTab && sqlWs.layoutMode !== "chat") {
-                  sqlWs.setLayoutMode("chat");
-                }
-              };
-
-              return (
-                <div
-                  key={tab.id}
-                  onMouseDown={(e) => {
-                    if (e.button === 1) {
-                      e.preventDefault();
-                      handleClose();
-                    }
-                  }}
-                  className={`group relative flex h-8 shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 text-xs transition-colors ${
-                    isActive
-                      ? "-mb-px border-[var(--qm-border)] bg-[var(--qm-bg)] font-medium text-[var(--qm-text)]"
-                      : "border-transparent text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)]/70 hover:text-[var(--qm-text)]"
-                  }`}
-                >
-                  {renamingStudioTabId === tab.id ? (
-                    <input
-                      autoFocus
-                      aria-label={`Rename ${tab.title}`}
-                      value={studioTabRenameDraft}
-                      onChange={(e) => setStudioTabRenameDraft(e.target.value)}
-                      onBlur={() => {
-                        sqlWs.renameTab(tab.id, studioTabRenameDraft);
-                        setRenamingStudioTabId(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          sqlWs.renameTab(tab.id, studioTabRenameDraft);
-                          setRenamingStudioTabId(null);
-                        } else if (e.key === "Escape") {
-                          setRenamingStudioTabId(null);
-                        }
-                      }}
-                      className="w-24 rounded border border-[var(--qm-accent)] bg-[var(--qm-surface)] px-1 py-0.5 text-xs text-[var(--qm-text)] outline-none"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => {
-                        sqlWs.setActiveTabId(tab.id);
-                        if (sqlWs.layoutMode === "chat") {
-                          sqlWs.setLayoutMode("sql");
-                        }
-                      }}
-                      onDoubleClick={() => {
-                        setRenamingStudioTabId(tab.id);
-                        setStudioTabRenameDraft(tab.title);
-                      }}
-                      title="Double-click to rename · Middle-click to close"
-                      className="flex max-w-[150px] cursor-pointer items-center gap-1.5 truncate"
-                    >
-                      <Database className="h-3 w-3 shrink-0 text-[var(--qm-accent)]" />
-                      <span className="truncate">{tab.title}</span>
-                      {isDirty ? (
-                        <span
-                          title="Unsaved edits"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--qm-warning)]"
-                        />
-                      ) : null}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    aria-label={`Close ${tab.title}`}
-                    className="cursor-pointer rounded p-0.5 text-[var(--qm-text-muted)] opacity-70 transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] hover:opacity-100"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-
-            {/* Add New Tab (+) */}
-            <button
-              type="button"
-              onClick={() => {
-                sqlWs.createTab("", undefined, activeConnectionId);
-                if (sqlWs.layoutMode === "chat") {
-                  sqlWs.setLayoutMode("sql");
-                }
-              }}
-              aria-label="New SQL tab"
-              title="New SQL tab"
-              className="mb-1 ml-0.5 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          {/* Right Split & Dock Controls */}
-          <div className="mb-1 flex shrink-0 items-center gap-1">
-            {sqlWs.layoutMode === "split" ? (
-              <button
-                type="button"
-                onClick={() =>
-                  sqlWs.setDockPosition((prev) =>
-                    prev === "right" ? "bottom" : "right",
-                  )
-                }
-                aria-label={
-                  sqlWs.dockPosition === "right"
-                    ? "Dock SQL to bottom"
-                    : "Dock SQL to right"
-                }
-                title={
-                  sqlWs.dockPosition === "right"
-                    ? "Dock SQL Workspace to bottom"
-                    : "Dock SQL Workspace to right"
-                }
-                className="hidden h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)] lg:flex"
-              >
-                {sqlWs.dockPosition === "right" ? (
-                  <PanelBottom className="h-3.5 w-3.5" />
-                ) : (
-                  <PanelRight className="h-3.5 w-3.5" />
-                )}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() =>
-                sqlWs.setLayoutMode(sqlWs.layoutMode === "split" ? "sql" : "split")
-              }
-              aria-pressed={sqlWs.layoutMode === "split"}
-              title="Toggle Split View (Chat + SQL)"
-              className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
-                sqlWs.layoutMode === "split"
-                  ? "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
-                  : "text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
-              }`}
-            >
-              <Columns2 className="h-3 w-3" />
-              <span className="hidden sm:inline">
-                {sqlWs.layoutMode === "split" ? "Exit Split" : "Split"}
-              </span>
-            </button>
-          </div>
-        </div>
-
         {activeByokKey?.providerType === "LOCAL_OPENAI" &&
         (activeLocalHealth.state === "offline" || activeLocalHealth.state === "model_missing") ? (
           <div
@@ -2634,6 +2443,88 @@ export function WorkspaceStudioPage() {
                     : "1 1 100%",
             }}
           >
+            {/* Dedicated AI Chat Tab Bar */}
+            <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5">
+              <div
+                role="tablist"
+                aria-label="AI chat tabs"
+                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {incognitoMode ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected
+                    className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[var(--qm-accent)]/45 bg-[var(--qm-surface-elevated)] px-2 text-xs font-medium text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
+                  >
+                    <EyeOff className="h-3 w-3 shrink-0 text-[var(--qm-accent)]" />
+                    <span className="max-w-[140px] truncate">Incognito Chat</span>
+                  </button>
+                ) : (
+                  <>
+                    {!activeSession ? (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected
+                        className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[var(--qm-accent)]/45 bg-[var(--qm-surface-elevated)] px-2 text-xs font-medium text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
+                      >
+                        <MessageSquare className="h-3 w-3 shrink-0 text-[var(--qm-accent)]" />
+                        <span className="max-w-[140px] truncate">New Chat</span>
+                      </button>
+                    ) : null}
+                    {sessions.map((s) => {
+                      const isActive = activeSession?.id === s.id;
+                      return (
+                        <div
+                          key={s.id}
+                          className={`group flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors ${
+                            isActive
+                              ? "border-[var(--qm-accent)]/45 bg-[var(--qm-surface-elevated)] font-medium text-[var(--qm-text)] shadow-[var(--qm-shadow-sm)]"
+                              : "border-transparent text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            onClick={() => void handleSelectSession(s.id)}
+                            onDoubleClick={() => {
+                              setRenamingSession(s);
+                              setRenameDraft(s.title);
+                            }}
+                            title="Double-click to rename"
+                            className="flex max-w-[140px] cursor-pointer items-center gap-1.5 truncate"
+                          >
+                            <MessageSquare className="h-3 w-3 shrink-0 text-[var(--qm-accent)]" />
+                            <span className="truncate">{s.title}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingSession(s)}
+                            aria-label={`Close ${s.title}`}
+                            className="cursor-pointer rounded p-0.5 text-[var(--qm-text-muted)] opacity-70 hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] hover:opacity-100"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={handleNewChat}
+                      disabled={!activeConnection}
+                      aria-label="New AI chat tab"
+                      title="New AI chat"
+                      className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
             <main
               ref={scrollContainerRef}
               onScroll={handleChatScroll}
@@ -3655,7 +3546,6 @@ export function WorkspaceStudioPage() {
                 onToggleDrawerCollapsed={() =>
                   sqlWs.setDrawerCollapsed((prev) => !prev)
                 }
-                hideTabBar
                 onSaveQueryToLibrary={(tab) => {
                   const conn = connections.find((c) => c.id === tab.connectionId) ?? activeConnection;
                   saveQueryItem({
@@ -4520,51 +4410,6 @@ export function WorkspaceStudioPage() {
                 Configure AI Provider
               </Button>
             </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Confirm Closing Dirty SQL Tab from Unified Tab Bar */}
-      <Dialog
-        open={studioCloseTabConfirm !== null}
-        onOpenChange={(open) => {
-          if (!open) setStudioCloseTabConfirm(null);
-        }}
-      >
-        <DialogContent
-          title="Close Unsaved Tab?"
-          description={
-            studioCloseTabConfirm
-              ? `"${studioCloseTabConfirm.title}" has unsaved edits. Closing it will discard those changes.`
-              : ""
-          }
-        >
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setStudioCloseTabConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                if (studioCloseTabConfirm) {
-                  const wasLastTab = sqlWs.tabs.length <= 1;
-                  sqlWs.closeTab(studioCloseTabConfirm.id);
-                  if (wasLastTab && sqlWs.layoutMode !== "chat") {
-                    sqlWs.setLayoutMode("chat");
-                  }
-                }
-                setStudioCloseTabConfirm(null);
-              }}
-            >
-              Close Without Saving
-            </Button>
           </div>
         </DialogContent>
       </Dialog>

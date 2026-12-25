@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceStudioPage } from "./WorkspaceStudioPage";
@@ -257,7 +257,7 @@ describe("WorkspaceStudioPage", () => {
     expect(screen.queryByText(/Clarification Needed/i)).not.toBeInTheDocument();
   });
 
-  it("supports Chrome-style workspace tabs: add, switch to AI Chat, and close", async () => {
+  it("renders separate AI chat tabs and SQL query tabs in their own panes", async () => {
     window.localStorage.clear();
 
     render(
@@ -270,22 +270,26 @@ describe("WorkspaceStudioPage", () => {
 
     expect((await screen.findAllByText("Sales PG")).length).toBeGreaterThanOrEqual(1);
 
-    const chatTab = screen.getByRole("tab", { name: /AI Chat/i });
-    expect(chatTab).toHaveAttribute("aria-selected", "true");
+    const aiTablist = screen.getByRole("tablist", { name: "AI chat tabs" });
+    const newChatTab = within(aiTablist).getByRole("tab", { name: /New Chat/i });
+    expect(newChatTab).toHaveAttribute("aria-selected", "true");
 
-    // Add a new SQL tab with "+"
-    fireEvent.click(screen.getByRole("button", { name: "New SQL tab" }));
-    const query2Tab = await screen.findByRole("tab", { name: /Query 2/i });
+    // Open Split view so both AI chat tabs and SQL query tabs are visible simultaneously
+    fireEvent.click(screen.getByRole("button", { name: /Split/i }));
+
+    const sqlTablist = await screen.findByRole("tablist", { name: "SQL query tabs" });
+    expect(sqlTablist).not.toBe(aiTablist);
+
+    // Add a new SQL tab with "+" inside the SQL pane
+    fireEvent.click(within(sqlTablist).getByRole("button", { name: "New SQL tab" }));
+    const query2Tab = await within(sqlTablist).findByRole("tab", { name: /Query 2/i });
     expect(query2Tab).toHaveAttribute("aria-selected", "true");
-    expect(chatTab).toHaveAttribute("aria-selected", "false");
-
-    // Switch back to AI Chat tab
-    fireEvent.click(chatTab);
-    expect(chatTab).toHaveAttribute("aria-selected", "true");
+    // AI chat tab remains independently selected in its own pane
+    expect(newChatTab).toHaveAttribute("aria-selected", "true");
 
     // Close Query 2 tab
-    fireEvent.click(screen.getByRole("button", { name: "Close Query 2" }));
-    expect(screen.queryByRole("tab", { name: /Query 2/i })).not.toBeInTheDocument();
+    fireEvent.click(within(sqlTablist).getByRole("button", { name: "Close Query 2" }));
+    expect(within(sqlTablist).queryByRole("tab", { name: /Query 2/i })).not.toBeInTheDocument();
   });
 
   it("opens Saved Query in a new tab and applies saved Database Preferences to Add Connection", async () => {

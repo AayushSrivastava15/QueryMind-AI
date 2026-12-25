@@ -441,7 +441,11 @@ export function SqlWorkspacePanel({
       {/* Multi-Tab Bar (hidden when WorkspaceStudioPage renders the unified Chrome-style tab strip) */}
       {!hideTabBar ? (
       <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <div
+          role="tablist"
+          aria-label="SQL query tabs"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        >
           {tabs.map((tab) => {
             const isActive = tab.id === activeTab.id;
             const isDirty = tab.sql !== tab.savedSql;
@@ -477,6 +481,8 @@ export function SqlWorkspacePanel({
                 ) : (
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={isActive}
                     onClick={() => onSelectTab(tab.id)}
                     onDoubleClick={() => {
                       setRenamingTabId(tab.id);
