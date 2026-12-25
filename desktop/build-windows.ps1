@@ -18,7 +18,7 @@ Pop-Location
 
 Write-Host "==> 2/4 Building Spring Boot backend JAR..." -ForegroundColor Cyan
 Push-Location $BackendDir
-.\mvnw.cmd package -DskipTests -o
+.\mvnw.cmd package -DskipTests
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Backend Maven package failed with exit code $LASTEXITCODE" }
 Pop-Location
 
