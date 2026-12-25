@@ -292,6 +292,61 @@
   animation: qm-starfield-breathe 6.5s ease-in-out infinite;
 }
 
+/* Edge-to-edge vertical light trail integrated with Hero workflow cards */
+@keyframes qm-trail-up {
+  0% {
+    stroke-dashoffset: 1000;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -160;
+    opacity: 0;
+  }
+}
+
+@keyframes qm-trail-node-pulse {
+  0%, 100% {
+    opacity: 0.18;
+    transform: scale(0.85);
+  }
+  45% {
+    opacity: 0.78;
+    transform: scale(1.25);
+  }
+  70% {
+    opacity: 0.25;
+    transform: scale(0.95);
+  }
+}
+
+.qm-landing .hero-trail-stream {
+  stroke-dasharray: 135 1025;
+  animation: qm-trail-up 6.8s cubic-bezier(0.32, 0, 0.28, 1) infinite;
+}
+
+.qm-landing .hero-trail-stream-branch {
+  stroke-dasharray: 120 1040;
+  animation: qm-trail-up 6.8s cubic-bezier(0.32, 0, 0.28, 1) 0.35s infinite;
+}
+
+.qm-landing .hero-trail-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qm-trail-node-pulse 6.8s ease-in-out infinite;
+}
+
+.qm-landing .hero-trail-node-upper {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qm-trail-node-pulse 6.8s ease-in-out 1.15s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qm-reload-bar {
     display: none;

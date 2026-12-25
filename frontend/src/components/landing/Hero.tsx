@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -10,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "../../features/auth/AuthContext";
+import { HeroLightTrail } from "./HeroLightTrail";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -50,13 +52,16 @@ const WORKFLOW_CARDS = [
 
 export function Hero() {
   const { user } = useAuth();
+  const heroRef = useRef<HTMLElement>(null);
   const primaryTo = user ? "/workspaces" : "/register";
 
   return (
     <section
+      ref={heroRef}
       id="top"
       className="relative overflow-hidden bg-[#08090B] pb-4 pt-20 sm:pt-24 lg:pb-8"
     >
+      <HeroLightTrail heroRef={heroRef} />
       {/* Subtle orbital starfield backdrop */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <img
@@ -249,6 +254,7 @@ export function Hero() {
               return (
                 <div
                   key={`mobile-${card.id}`}
+                  data-workflow-card-mobile={card.id}
                   className="glass-chip flex flex-col items-center rounded-xl border-white/[0.16] px-3 py-3.5 text-center"
                 >
                   <Icon className="mb-2 h-5 w-5 text-[#F5F6F7]" strokeWidth={1.65} />
