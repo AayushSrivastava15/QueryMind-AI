@@ -1,4 +1,4 @@
-﻿import { motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { ArrowRight, CheckCircle2, Code2, MessageSquare, Play, ShieldCheck } from 'lucide-react';
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -23,7 +23,7 @@ const STEPS = [
     title: 'Validate',
     desc: 'Deterministic AST parser',
     icon: ShieldCheck,
-    preview: '0 DDL/DML Â· Safe',
+    preview: '0 DDL/DML · Safe',
   },
   {
     num: '04',
@@ -37,7 +37,7 @@ const STEPS = [
     title: 'Execute',
     desc: 'Live SSE result stream',
     icon: Play,
-    preview: '10 rows Â· 34ms',
+    preview: '10 rows · 34ms',
   },
 ];
 
@@ -112,10 +112,10 @@ export function WorkflowSection() {
 
         {/* Explicit architectural separation banner */}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3 rounded-xl border border-white/[0.1] bg-[#0B0D10]/90 px-4 py-3 text-[12px] text-[#A0A4AA]">
-          <span className="font-mono text-[#F5F6F7]">Stage 02 Â· Probabilistic AI</span>
+          <span className="font-mono text-[#F5F6F7]">Stage 02 · Probabilistic AI</span>
           <span className="h-3 w-px bg-white/[0.2]" aria-hidden="true" />
-          <span className="font-mono text-[#F5F6F7]">Stage 03 Â· Deterministic AST Gate</span>
-          <span className="text-[#737982]">â€” Never merged into a single step.</span>
+          <span className="font-mono text-[#F5F6F7]">Stage 03 · Deterministic AST Gate</span>
+          <span className="text-[#737982]">— Never merged into a single step.</span>
         </div>
       </div>
     </section>

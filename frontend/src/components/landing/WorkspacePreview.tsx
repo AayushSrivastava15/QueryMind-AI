@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -27,6 +30,38 @@ import { QueryMindCubeIcon } from './BrandLogo.tsx';
 
 type DialectKey = 'postgres' | 'oracle';
 type InspectorTab = 'results' | 'activity' | 'validation';
+type TabKey = 'chat' | 'sales' | 'employee';
+type SortDir = 'asc' | 'desc';
+
+interface ResultColumn {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  kind?: 'text' | 'number' | 'currency';
+}
+
+type ResultRow = Record<string, string | number>;
+
+interface TabScenario {
+  id: TabKey;
+  tabLabel: string;
+  table: string;
+  prompt: string;
+  summaryPrefix: string;
+  summarySuffix: string;
+  rowCapLabel: string;
+  totalRowsLabel: string;
+  rowCountLabel: string;
+  oracleLatency: string;
+  postgresLatency: string;
+  oracleLines: string[];
+  postgresLines: string[];
+  columns: ResultColumn[];
+  rows: ResultRow[];
+  csvFilename: string;
+  rowBoundOracle: string;
+  rowBoundPostgres: string;
+}
 
 const SIDEBAR_ITEMS = [
   { id: 'chat', label: 'Chat', icon: MessageSquare },
@@ -34,36 +69,28 @@ const SIDEBAR_ITEMS = [
   { id: 'connections', label: 'Connections', icon: Database },
   { id: 'history', label: 'History', icon: History },
   { id: 'saved', label: 'Saved Queries', icon: CheckCircle2 },
+] as const;
+
+const SCHEMA_TABLES: { name: string; rows: string; columns: string[]; tab: TabKey }[] = [
+  { name: 'employees', rows: '14,820', columns: ['id', 'department', 'salary', 'hired_at'], tab: 'chat' },
+  { name: 'departments', rows: '12', columns: ['id', 'name', 'cost_center', 'budget'], tab: 'sales' },
+  { name: 'payroll_runs', rows: '196', columns: ['run_id', 'period', 'total_payout', 'status'], tab: 'employee' },
 ];
 
-const SCHEMA_TABLES = [
-  { name: 'employees', rows: '14,820', columns: ['id', 'department', 'salary', 'hired_at'] },
-  { name: 'departments', rows: '12', columns: ['id', 'name', 'cost_center'] },
-  { name: 'payroll_runs', rows: '196', columns: ['run_id', 'period', 'status'] },
-];
-
-const QUERY_RESULTS = [
-  { rank: 1, department: 'Engineering', headcount: 248, salary: '28,450,000', avgSalary: '114,718' },
-  { rank: 2, department: 'Product', headcount: 142, salary: '18,720,000', avgSalary: '131,831' },
-  { rank: 3, department: 'Sales', headcount: 118, salary: '12,660,000', avgSalary: '107,288' },
-  { rank: 4, department: 'Marketing', headcount: 84, salary: '9,180,000', avgSalary: '109,286' },
-  { rank: 5, department: 'Finance', headcount: 68, salary: '7,960,000', avgSalary: '117,059' },
-  { rank: 6, department: 'Operations', headcount: 74, salary: '6,420,000', avgSalary: '86,757' },
-  { rank: 7, department: 'Security', headcount: 42, salary: '5,890,000', avgSalary: '140,238' },
-  { rank: 8, department: 'Design', headcount: 39, salary: '4,680,000', avgSalary: '120,000' },
-];
-
-const SQL_BY_DIALECT: Record<
-  DialectKey,
-  { label: string; connection: string; lines: string[]; plain: string; activeLine: number }
-> = {
-  oracle: {
-    label: 'Oracle',
-    connection: 'Oracle (Prod)',
-    activeLine: 7,
-    plain:
-      'SELECT department,\n       COUNT(*) AS headcount,\n       SUM(salary) AS total_salary,\n       ROUND(AVG(salary)) AS avg_salary\nFROM employees\nGROUP BY department\nORDER BY total_salary DESC\nFETCH FIRST 10 ROWS ONLY;',
-    lines: [
+const SCENARIOS: Record<TabKey, TabScenario> = {
+  chat: {
+    id: 'chat',
+    tabLabel: 'Chat',
+    table: 'employees',
+    prompt: 'Show top 10 departments by total salary with headcount and average salary.',
+    summaryPrefix: 'Generated a read-only aggregation on',
+    summarySuffix: 'syntax with an explicit 10-row cap. Ready for AST verification and approval.',
+    rowCapLabel: 'Showing 8 of 10 rows',
+    totalRowsLabel: '10 rows',
+    rowCountLabel: '14 tables',
+    oracleLatency: '38ms',
+    postgresLatency: '29ms',
+    oracleLines: [
       'SELECT department,',
       '       COUNT(*) AS headcount,',
       '       SUM(salary) AS total_salary,',
@@ -73,14 +100,7 @@ const SQL_BY_DIALECT: Record<
       'ORDER BY total_salary DESC',
       'FETCH FIRST 10 ROWS ONLY;',
     ],
-  },
-  postgres: {
-    label: 'PostgreSQL',
-    connection: 'PostgreSQL (Analytics)',
-    activeLine: 7,
-    plain:
-      'SELECT department,\n       COUNT(*) AS headcount,\n       SUM(salary) AS total_salary,\n       ROUND(AVG(salary)) AS avg_salary\nFROM employees\nGROUP BY department\nORDER BY total_salary DESC\nLIMIT 10;',
-    lines: [
+    postgresLines: [
       'SELECT department,',
       '       COUNT(*) AS headcount,',
       '       SUM(salary) AS total_salary,',
@@ -90,7 +110,127 @@ const SQL_BY_DIALECT: Record<
       'ORDER BY total_salary DESC',
       'LIMIT 10;',
     ],
+    columns: [
+      { key: 'department', label: 'department', kind: 'text' },
+      { key: 'headcount', label: 'headcount', align: 'right', kind: 'number' },
+      { key: 'total_salary', label: 'total_salary', align: 'right', kind: 'currency' },
+      { key: 'avg_salary', label: 'avg_salary', align: 'right', kind: 'currency' },
+    ],
+    rows: [
+      { rank: 1, department: 'Engineering', headcount: 248, total_salary: 28450000, avg_salary: 114718 },
+      { rank: 2, department: 'Product', headcount: 142, total_salary: 18720000, avg_salary: 131831 },
+      { rank: 3, department: 'Sales', headcount: 118, total_salary: 12660000, avg_salary: 107288 },
+      { rank: 4, department: 'Marketing', headcount: 84, total_salary: 9180000, avg_salary: 109286 },
+      { rank: 5, department: 'Finance', headcount: 68, total_salary: 7960000, avg_salary: 117059 },
+      { rank: 6, department: 'Operations', headcount: 74, total_salary: 6420000, avg_salary: 86757 },
+      { rank: 7, department: 'Security', headcount: 42, total_salary: 5890000, avg_salary: 140238 },
+      { rank: 8, department: 'Design', headcount: 39, total_salary: 4680000, avg_salary: 120000 },
+    ],
+    csvFilename: 'department_salaries.csv',
+    rowBoundOracle: 'FETCH FIRST 10',
+    rowBoundPostgres: 'LIMIT 10',
   },
+  sales: {
+    id: 'sales',
+    tabLabel: 'sales_analysis.sql',
+    table: 'departments',
+    prompt: 'Show top 5 departments ranked by quarterly budget and current spend.',
+    summaryPrefix: 'Generated a read-only budget report on',
+    summarySuffix: 'syntax with an explicit 5-row cap. Ready for AST verification and approval.',
+    rowCapLabel: 'Showing 5 of 5 rows',
+    totalRowsLabel: '5 rows',
+    rowCountLabel: '14 tables',
+    oracleLatency: '24ms',
+    postgresLatency: '19ms',
+    oracleLines: [
+      'SELECT name AS department,',
+      '       cost_center,',
+      '       budget AS q_budget,',
+      '       ROUND(spend / budget * 100) AS util_pct',
+      'FROM departments',
+      'ORDER BY q_budget DESC',
+      'FETCH FIRST 5 ROWS ONLY;',
+    ],
+    postgresLines: [
+      'SELECT name AS department,',
+      '       cost_center,',
+      '       budget AS q_budget,',
+      '       ROUND(spend / budget * 100) AS util_pct',
+      'FROM departments',
+      'ORDER BY q_budget DESC',
+      'LIMIT 5;',
+    ],
+    columns: [
+      { key: 'department', label: 'department', kind: 'text' },
+      { key: 'cost_center', label: 'cost_center', align: 'right', kind: 'text' },
+      { key: 'q_budget', label: 'q_budget', align: 'right', kind: 'currency' },
+      { key: 'util_pct', label: 'util_pct', align: 'right', kind: 'number' },
+    ],
+    rows: [
+      { rank: 1, department: 'Engineering', cost_center: 'CC-101', q_budget: 8200000, util_pct: 91 },
+      { rank: 2, department: 'Product', cost_center: 'CC-104', q_budget: 5400000, util_pct: 87 },
+      { rank: 3, department: 'Sales', cost_center: 'CC-202', q_budget: 4100000, util_pct: 94 },
+      { rank: 4, department: 'Marketing', cost_center: 'CC-208', q_budget: 2950000, util_pct: 82 },
+      { rank: 5, department: 'Security', cost_center: 'CC-112', q_budget: 1850000, util_pct: 79 },
+    ],
+    csvFilename: 'sales_budget_analysis.csv',
+    rowBoundOracle: 'FETCH FIRST 5',
+    rowBoundPostgres: 'LIMIT 5',
+  },
+  employee: {
+    id: 'employee',
+    tabLabel: 'employee_report.sql',
+    table: 'payroll_runs',
+    prompt: 'List the 5 most recent payroll runs with total payout and status.',
+    summaryPrefix: 'Generated a read-only audit query on',
+    summarySuffix: 'syntax with an explicit 5-row cap. Ready for AST verification and approval.',
+    rowCapLabel: 'Showing 5 of 5 rows',
+    totalRowsLabel: '5 rows',
+    rowCountLabel: '14 tables',
+    oracleLatency: '31ms',
+    postgresLatency: '22ms',
+    oracleLines: [
+      'SELECT run_id,',
+      '       period,',
+      '       total_payout,',
+      '       status',
+      'FROM payroll_runs',
+      'ORDER BY period DESC',
+      'FETCH FIRST 5 ROWS ONLY;',
+    ],
+    postgresLines: [
+      'SELECT run_id,',
+      '       period,',
+      '       total_payout,',
+      '       status',
+      'FROM payroll_runs',
+      'ORDER BY period DESC',
+      'LIMIT 5;',
+    ],
+    columns: [
+      { key: 'run_id', label: 'run_id', kind: 'text' },
+      { key: 'period', label: 'period', align: 'right', kind: 'text' },
+      { key: 'total_payout', label: 'total_payout', align: 'right', kind: 'currency' },
+      { key: 'status', label: 'status', align: 'right', kind: 'text' },
+    ],
+    rows: [
+      { rank: 1, run_id: 'PR-2026-12', period: '2026-12', total_payout: 7840000, status: 'Settled' },
+      { rank: 2, run_id: 'PR-2026-11', period: '2026-11', total_payout: 7790000, status: 'Settled' },
+      { rank: 3, run_id: 'PR-2026-10', period: '2026-10', total_payout: 7650000, status: 'Settled' },
+      { rank: 4, run_id: 'PR-2026-09', period: '2026-09', total_payout: 7580000, status: 'Settled' },
+      { rank: 5, run_id: 'PR-2026-08', period: '2026-08', total_payout: 7490000, status: 'Audited' },
+    ],
+    csvFilename: 'payroll_runs_report.csv',
+    rowBoundOracle: 'FETCH FIRST 5',
+    rowBoundPostgres: 'LIMIT 5',
+  },
+};
+
+const TAB_ORDER: TabKey[] = ['chat', 'sales', 'employee'];
+
+const DIALECT_META: Record<DialectKey, { label: string; connection: string }> = {
+  oracle: { label: 'Oracle', connection: 'Oracle (Prod)' },
+  postgres: { label: 'PostgreSQL', connection: 'PostgreSQL (Analytics)' },
 };
 
 const SQL_KEYWORDS = new Set([
@@ -114,15 +254,27 @@ const SQL_KEYWORDS = new Set([
 
 const SQL_IDENTIFIERS = new Set([
   'department',
+  'name',
+  'cost_center',
+  'budget',
+  'spend',
+  'q_budget',
+  'util_pct',
+  'run_id',
+  'period',
+  'total_payout',
+  'status',
   'salary',
   'total_salary',
   'headcount',
   'avg_salary',
   'employees',
+  'departments',
+  'payroll_runs',
 ]);
 
 function renderHighlightedSql(line: string) {
-  const tokens = line.split(/(\s+|,|\(|\)|;|\*)/);
+  const tokens = line.split(/(\s+|,|\(|\)|;|\/|\*)/);
   return tokens.map((token, idx) => {
     const upper = token.toUpperCase();
     if (SQL_KEYWORDS.has(upper)) {
@@ -154,38 +306,169 @@ function renderHighlightedSql(line: string) {
   });
 }
 
+function formatCell(value: string | number, col: ResultColumn): string {
+  if (typeof value === 'number') {
+    if (col.kind === 'currency') return value.toLocaleString('en-US');
+    if (col.key === 'util_pct') return `${value}%`;
+    return String(value);
+  }
+  return value;
+}
+
 export function WorkspacePreview() {
   const [sidebarActive, setSidebarActive] = useState('chat');
-  const [activeTab, setActiveTab] = useState('chat');
+  const [activeTab, setActiveTab] = useState<TabKey>('chat');
   const [dialect, setDialect] = useState<DialectKey>('oracle');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('results');
   const [copied, setCopied] = useState(false);
   const [exported, setExported] = useState(false);
   const [executing, setExecuting] = useState(false);
+  const [justExecuted, setJustExecuted] = useState(false);
   const [execLatency, setExecLatency] = useState('38ms');
   const [expandedTable, setExpandedTable] = useState('employees');
+  const [sortState, setSortState] = useState<{ key: string; dir: SortDir } | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
 
-  const currentSql = SQL_BY_DIALECT[dialect];
+  const quickMenuRef = useRef<HTMLDivElement>(null);
+
+  const scenario = SCENARIOS[activeTab];
+  const dialectInfo = DIALECT_META[dialect];
+  const sqlLines = dialect === 'oracle' ? scenario.oracleLines : scenario.postgresLines;
+  const plainSql = sqlLines.join('\n');
+  const activeLine = sqlLines.length - 1;
+
+  useEffect(() => {
+    setExecLatency(dialect === 'oracle' ? scenario.oracleLatency : scenario.postgresLatency);
+  }, [dialect, scenario.oracleLatency, scenario.postgresLatency]);
+
+  useEffect(() => {
+    setSortState(null);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!quickOpen) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (quickMenuRef.current && !quickMenuRef.current.contains(event.target as Node)) {
+        setQuickOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setQuickOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [quickOpen]);
+
+  const sortedRows = useMemo(() => {
+    if (!sortState) return scenario.rows;
+    const { key, dir } = sortState;
+    return [...scenario.rows].sort((a, b) => {
+      const av = a[key];
+      const bv = b[key];
+      if (typeof av === 'number' && typeof bv === 'number') {
+        return dir === 'asc' ? av - bv : bv - av;
+      }
+      return dir === 'asc'
+        ? String(av).localeCompare(String(bv))
+        : String(bv).localeCompare(String(av));
+    });
+  }, [scenario.rows, sortState]);
+
+  const selectTab = (tab: TabKey) => {
+    setActiveTab(tab);
+    const matchingTable = SCHEMA_TABLES.find((t) => t.tab === tab);
+    if (matchingTable) {
+      setExpandedTable(matchingTable.name);
+    }
+    if (tab === 'chat') setSidebarActive('chat');
+    if (tab === 'sales') setSidebarActive('sql');
+    if (tab === 'employee') setSidebarActive('saved');
+  };
+
+  const handleSidebarClick = (id: (typeof SIDEBAR_ITEMS)[number]['id']) => {
+    setSidebarActive(id);
+    if (id === 'chat') {
+      selectTab('chat');
+      setInspectorTab('results');
+    } else if (id === 'sql') {
+      selectTab('sales');
+      setInspectorTab('results');
+    } else if (id === 'connections') {
+      setDialect((prev) => (prev === 'oracle' ? 'postgres' : 'oracle'));
+    } else if (id === 'history') {
+      setInspectorTab('activity');
+    } else if (id === 'saved') {
+      selectTab('employee');
+      setInspectorTab('results');
+    }
+  };
+
+  const handleTableClick = (tableName: string, tab: TabKey) => {
+    setExpandedTable((prev) => (prev === tableName ? '' : tableName));
+    selectTab(tab);
+  };
+
+  const handleSort = (key: string) => {
+    setSortState((prev) => {
+      if (!prev || prev.key !== key) return { key, dir: 'desc' };
+      return { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' };
+    });
+  };
 
   const handleCopy = () => {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(currentSql.plain).catch(() => {});
+      navigator.clipboard.writeText(plainSql).catch(() => {});
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
 
   const handleExport = () => {
+    const header = ['#', ...scenario.columns.map((c) => c.label)].join(',');
+    const body = sortedRows
+      .map((row, idx) =>
+        [
+          idx + 1,
+          ...scenario.columns.map((c) => {
+            const raw = String(row[c.key] ?? '');
+            return raw.includes(',') ? `"${raw.replace(/"/g, '""')}"` : raw;
+          }),
+        ].join(','),
+      )
+      .join('\n');
+    const csv = `${header}\n${body}`;
+
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = scenario.csvFilename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
     setExported(true);
     window.setTimeout(() => setExported(false), 1600);
   };
 
   const handleExecute = () => {
+    if (executing) return;
     setExecuting(true);
+    setJustExecuted(false);
+    setInspectorTab('results');
     window.setTimeout(() => {
-      setExecLatency(dialect === 'oracle' ? '38ms' : '29ms');
+      setExecLatency(dialect === 'oracle' ? scenario.oracleLatency : scenario.postgresLatency);
       setExecuting(false);
-    }, 550);
+      setJustExecuted(true);
+      window.setTimeout(() => setJustExecuted(false), 1400);
+    }, 450);
   };
 
   const toggleDialect = () => {
@@ -204,26 +487,78 @@ export function WorkspacePreview() {
         >
           {/* Desktop IDE Window Chrome */}
           <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0A0C10] px-4 py-2.5 text-[11.5px] text-[#8B929E]">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex min-w-0 items-center gap-3">
               <div className="flex items-center gap-1.5" aria-hidden="true">
                 <span className="h-2.5 w-2.5 rounded-full bg-white/[0.16]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-white/[0.12]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-white/[0.12]" />
               </div>
               <span className="truncate font-mono text-[11.5px] text-[#C8CFD8]">
-                QueryMind AI â€” prod-cluster-01
+                QueryMind AI — prod-cluster-01
               </span>
             </div>
 
             <div className="hidden items-center gap-2.5 sm:flex">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[10.5px] text-[#A0A4AA]">
                 <Lock className="h-2.5 w-2.5 text-emerald-400" />
-                <span>TLS 1.3 Â· Read-Only</span>
+                <span>TLS 1.3 · Read-Only</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-[#14171B] px-2 py-0.5 font-mono text-[10.5px] text-[#A0A4AA]">
-                <Search className="h-2.5 w-2.5" />
-                <span>âŒ˜K</span>
-              </span>
+              <div ref={quickMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setQuickOpen((open) => !open)}
+                  aria-expanded={quickOpen}
+                  aria-label="Open quick switcher"
+                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-[#14171B] px-2 py-0.5 font-mono text-[10.5px] text-[#A0A4AA] transition-colors hover:border-white/[0.24] hover:text-[#F5F6F7] cursor-pointer"
+                >
+                  <Search className="h-2.5 w-2.5" />
+                  <span>⌘K</span>
+                </button>
+                {quickOpen && (
+                  <div className="absolute right-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-xl border border-white/[0.14] bg-[#12151B] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+                    <p className="px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.08em] text-[#737982]">
+                      Jump to query
+                    </p>
+                    {TAB_ORDER.map((key) => {
+                      const item = SCENARIOS[key];
+                      const active = activeTab === key;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            selectTab(item.id);
+                            setInspectorTab('results');
+                            setQuickOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#1D222B] text-[#F5F6F7]'
+                              : 'text-[#A0A4AA] hover:bg-white/[0.05] hover:text-[#F5F6F7]'
+                          }`}
+                        >
+                          <span className="truncate font-mono">{item.tabLabel}</span>
+                          {active && <Check className="h-3 w-3 text-emerald-400" />}
+                        </button>
+                      );
+                    })}
+                    <div className="my-1 h-px bg-white/[0.08]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleDialect();
+                        setQuickOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] text-[#A0A4AA] transition-colors hover:bg-white/[0.05] hover:text-[#F5F6F7] cursor-pointer"
+                    >
+                      <span>Switch dialect</span>
+                      <span className="font-mono text-[10.5px] text-[#D8DEE9]">
+                        {dialect === 'oracle' ? '→ PostgreSQL' : '→ Oracle'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -243,8 +578,8 @@ export function WorkspacePreview() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setSidebarActive(item.id)}
-                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
+                      onClick={() => handleSidebarClick(item.id)}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
                         active
                           ? 'border border-white/[0.09] bg-[#1A1D22] text-[#F5F6F7]'
                           : 'border border-transparent text-[#A0A4AA] hover:bg-white/[0.04] hover:text-[#F5F6F7]'
@@ -265,14 +600,19 @@ export function WorkspacePreview() {
                 <div className="space-y-1">
                   {SCHEMA_TABLES.map((table) => {
                     const isOpen = expandedTable === table.name;
+                    const isTarget = scenario.table === table.name;
                     return (
                       <div key={table.name}>
                         <button
                           type="button"
-                          onClick={() => setExpandedTable(isOpen ? '' : table.name)}
-                          className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[12px] text-[#C8CFD8] transition-colors hover:bg-white/[0.04]"
+                          onClick={() => handleTableClick(table.name, table.tab)}
+                          className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[12px] transition-colors cursor-pointer ${
+                            isTarget
+                              ? 'bg-white/[0.05] text-[#F5F6F7]'
+                              : 'text-[#C8CFD8] hover:bg-white/[0.04]'
+                          }`}
                         >
-                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
                             <ChevronRight
                               className={`h-3 w-3 shrink-0 text-[#737982] transition-transform ${
                                 isOpen ? 'rotate-90' : ''
@@ -286,7 +626,7 @@ export function WorkspacePreview() {
                           </span>
                         </button>
                         {isOpen && (
-                          <div className="ml-6 mt-0.5 space-y-0.5 border-l border-white/[0.07] pl-2.5 pb-1">
+                          <div className="ml-6 mt-0.5 space-y-0.5 border-l border-white/[0.07] pb-1 pl-2.5">
                             {table.columns.map((col) => (
                               <div
                                 key={col}
@@ -315,33 +655,36 @@ export function WorkspacePreview() {
               {/* Top Multi-tab Bar & Controls */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0F1115] px-4 py-2.5 sm:px-5">
                 <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
-                  {[
-                    { id: 'chat', label: 'Chat' },
-                    { id: 'sales', label: 'sales_analysis.sql' },
-                    { id: 'employee', label: 'employee_report.sql' },
-                  ].map((tab) => {
+                  {TAB_ORDER.map((tabId) => {
+                    const tab = SCENARIOS[tabId];
                     const isActive = activeTab === tab.id;
                     return (
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`shrink-0 rounded-md px-3 py-1.5 text-[12px] transition-colors ${
+                        onClick={() => selectTab(tab.id)}
+                        className={`shrink-0 rounded-md px-3 py-1.5 text-[12px] transition-colors cursor-pointer ${
                           isActive
                             ? 'border border-white/[0.1] bg-[#1A1D22] text-[#F5F6F7]'
                             : 'text-[#737982] hover:bg-white/[0.04] hover:text-[#A0A4AA]'
                         }`}
                       >
-                        {tab.label}
+                        {tab.tabLabel}
                       </button>
                     );
                   })}
-                  <span
-                    className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#737982]"
-                    aria-hidden="true"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextIdx = (TAB_ORDER.indexOf(activeTab) + 1) % TAB_ORDER.length;
+                      selectTab(TAB_ORDER[nextIdx]);
+                    }}
+                    title="Cycle sample query"
+                    aria-label="Cycle sample query"
+                    className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#737982] transition-colors hover:bg-white/[0.04] hover:text-[#F5F6F7] cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                  </span>
+                  </button>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -350,17 +693,17 @@ export function WorkspacePreview() {
                     id="workspace-dialect-toggle"
                     onClick={toggleDialect}
                     title="Click to switch database dialect"
-                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#14171B] px-3 py-1 text-[12px] text-[#E5E7EB] transition-colors hover:border-white/[0.24]"
+                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#14171B] px-3 py-1 text-[12px] text-[#E5E7EB] transition-colors hover:border-white/[0.24] cursor-pointer"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    <span>{currentSql.connection}</span>
+                    <span>{dialectInfo.connection}</span>
                   </button>
                   <button
                     type="button"
                     id="workspace-run-btn"
                     onClick={handleExecute}
                     aria-label="Run query"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#1A1D22] text-[#F5F6F7] transition-colors hover:bg-white/[0.14]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#1A1D22] text-[#F5F6F7] transition-colors hover:bg-white/[0.14] cursor-pointer"
                   >
                     {executing ? (
                       <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -383,7 +726,7 @@ export function WorkspacePreview() {
                       Q
                     </div>
                     <div className="rounded-xl border border-white/[0.09] bg-[#14171B] px-4 py-2.5 text-[13.5px] text-[#E5E7EB]">
-                      Show top 10 departments by total salary with headcount and average salary.
+                      {scenario.prompt}
                     </div>
                   </div>
 
@@ -394,10 +737,10 @@ export function WorkspacePreview() {
                     </div>
                     <div className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-[#A0A4AA]">
                       <p>
-                        Generated a read-only aggregation on{' '}
-                        <span className="font-mono text-[#D8DEE9]">employees</span> using{' '}
-                        <span className="text-[#F5F6F7]">{currentSql.label}</span> syntax with an
-                        explicit 10-row cap. Ready for AST verification and approval.
+                        {scenario.summaryPrefix}{' '}
+                        <span className="font-mono text-[#D8DEE9]">{scenario.table}</span> using{' '}
+                        <span className="text-[#F5F6F7]">{dialectInfo.label}</span>{' '}
+                        {scenario.summarySuffix}
                       </p>
                     </div>
                   </div>
@@ -406,12 +749,12 @@ export function WorkspacePreview() {
                     <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#14171B]/90 px-4 py-2.5 text-[11.5px] text-[#A0A4AA]">
                       <span className="inline-flex items-center gap-2">
                         <Terminal className="h-3.5 w-3.5 text-[#737982]" />
-                        <span>Generated SQL ({currentSql.label})</span>
+                        <span>Generated SQL ({dialectInfo.label})</span>
                       </span>
                       <button
                         type="button"
                         onClick={handleCopy}
-                        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#A0A4AA] transition-colors hover:bg-white/[0.06] hover:text-[#F5F6F7]"
+                        className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#A0A4AA] transition-colors hover:bg-white/[0.06] hover:text-[#F5F6F7] cursor-pointer"
                       >
                         {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                         <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -419,13 +762,15 @@ export function WorkspacePreview() {
                     </div>
 
                     <div className="flex-1 overflow-x-auto px-3 py-4 font-mono text-[13px] leading-7">
-                      {currentSql.lines.map((line, i) => {
-                        const isActiveLine = i === currentSql.activeLine;
+                      {sqlLines.map((line, i) => {
+                        const isActiveLine = i === activeLine;
                         return (
                           <div
-                            key={`${dialect}-${i}`}
+                            key={`${activeTab}-${dialect}-${i}`}
                             className={`flex gap-4 whitespace-pre rounded px-2 ${
-                              isActiveLine ? 'border-l-2 border-[#DCE6FF]/60 bg-white/[0.035]' : 'border-l-2 border-transparent'
+                              isActiveLine
+                                ? 'border-l-2 border-[#DCE6FF]/60 bg-white/[0.035]'
+                                : 'border-l-2 border-transparent'
                             }`}
                           >
                             <span className="w-4 select-none text-right text-[#4B5563] tabular-nums">
@@ -440,15 +785,27 @@ export function WorkspacePreview() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#111318] px-4 py-3">
                       <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#A0A4AA]">
                         <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                        <span>AST Validated Â· Read-only SELECT</span>
+                        <span>AST Validated · Read-only SELECT</span>
                       </span>
                       <button
                         type="button"
                         onClick={handleExecute}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F6F7] px-3.5 py-1.5 text-[11.5px] font-medium text-[#08090B] transition-colors hover:bg-white"
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                          justExecuted
+                            ? 'bg-emerald-400 text-[#08090B]'
+                            : 'bg-[#F5F6F7] text-[#08090B] hover:bg-white'
+                        }`}
                       >
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>{executing ? 'Executingâ€¦' : 'Approve & Execute'}</span>
+                        {executing ? (
+                          <RefreshCw className="h-3 w-3 animate-spin" />
+                        ) : justExecuted ? (
+                          <Check className="h-3 w-3" />
+                        ) : (
+                          <Play className="h-3 w-3 fill-current" />
+                        )}
+                        <span>
+                          {executing ? 'Executing…' : justExecuted ? 'Executed' : 'Approve & Execute'}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -475,7 +832,7 @@ export function WorkspacePreview() {
                           aria-selected={active}
                           type="button"
                           onClick={() => setInspectorTab(tab.id)}
-                          className={`relative shrink-0 px-3 pb-2.5 pt-1 text-[12px] transition-colors ${
+                          className={`relative shrink-0 px-3 pb-2.5 pt-1 text-[12px] transition-colors cursor-pointer ${
                             active ? 'text-[#F5F6F7]' : 'text-[#737982] hover:text-[#A0A4AA]'
                           }`}
                         >
@@ -500,28 +857,64 @@ export function WorkspacePreview() {
                             <thead>
                               <tr className="border-b border-white/[0.08] text-[11px] uppercase tracking-[0.06em] text-[#737982]">
                                 <th className="py-2.5 pr-3 font-medium">#</th>
-                                <th className="py-2.5 pr-3 font-medium">department</th>
-                                <th className="py-2.5 pr-3 text-right font-medium">headcount</th>
-                                <th className="py-2.5 pr-3 text-right font-medium">total_salary</th>
-                                <th className="py-2.5 text-right font-medium">avg_salary</th>
+                                {scenario.columns.map((col, idx) => {
+                                  const isSorted = sortState?.key === col.key;
+                                  const SortIcon = isSorted
+                                    ? sortState.dir === 'asc'
+                                      ? ArrowUp
+                                      : ArrowDown
+                                    : ArrowUpDown;
+                                  return (
+                                    <th
+                                      key={col.key}
+                                      className={`py-2.5 font-medium ${
+                                        idx < scenario.columns.length - 1 ? 'pr-3' : ''
+                                      } ${col.align === 'right' ? 'text-right' : 'text-left'}`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSort(col.key)}
+                                        className={`inline-flex items-center gap-1 uppercase transition-colors hover:text-[#E5E7EB] cursor-pointer ${
+                                          col.align === 'right' ? 'flex-row-reverse' : ''
+                                        } ${isSorted ? 'text-[#F5F6F7]' : ''}`}
+                                      >
+                                        <span>{col.label}</span>
+                                        <SortIcon className="h-2.5 w-2.5 opacity-70" />
+                                      </button>
+                                    </th>
+                                  );
+                                })}
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-white/[0.05] font-mono tabular-nums">
-                              {QUERY_RESULTS.map((row) => (
-                                <tr key={row.rank} className="transition-colors hover:bg-white/[0.025]">
-                                  <td className="py-2.5 pr-3 text-[#737982]">{row.rank}</td>
-                                  <td className="py-2.5 pr-3 font-sans text-[#E5E7EB]">
-                                    {row.department}
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-right text-[#A0A4AA]">
-                                    {row.headcount}
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-right text-[#D0D4DA]">
-                                    {row.salary}
-                                  </td>
-                                  <td className="py-2.5 text-right text-[#9CA3AF]">
-                                    {row.avgSalary}
-                                  </td>
+                            <tbody
+                              className={`divide-y divide-white/[0.05] font-mono tabular-nums transition-opacity duration-200 ${
+                                executing ? 'opacity-50' : 'opacity-100'
+                              }`}
+                            >
+                              {sortedRows.map((row, rowIdx) => (
+                                <tr
+                                  key={`${activeTab}-${String(row.rank)}`}
+                                  className="transition-colors hover:bg-white/[0.025]"
+                                >
+                                  <td className="py-2.5 pr-3 text-[#737982]">{rowIdx + 1}</td>
+                                  {scenario.columns.map((col, colIdx) => (
+                                    <td
+                                      key={col.key}
+                                      className={`py-2.5 ${
+                                        colIdx < scenario.columns.length - 1 ? 'pr-3' : ''
+                                      } ${col.align === 'right' ? 'text-right' : 'font-sans text-[#E5E7EB]'} ${
+                                        colIdx === 1
+                                          ? 'text-[#A0A4AA]'
+                                          : colIdx === 2
+                                            ? 'text-[#D0D4DA]'
+                                            : colIdx === 3
+                                              ? 'text-[#9CA3AF]'
+                                              : ''
+                                      }`}
+                                    >
+                                      {formatCell(row[col.key], col)}
+                                    </td>
+                                  ))}
                                 </tr>
                               ))}
                             </tbody>
@@ -529,21 +922,21 @@ export function WorkspacePreview() {
                         </div>
                         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3.5 text-[11px] text-[#737982]">
                           <span className="inline-flex items-center gap-2">
-                            <span>Showing 8 of 10 rows</span>
-                            <span aria-hidden="true">Â·</span>
+                            <span>{scenario.rowCapLabel}</span>
+                            <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-1 font-mono text-[#A0A4AA]">
                               <Clock className="h-3 w-3" />
                               {execLatency}
                             </span>
                             <span aria-hidden="true" className="hidden sm:inline">
-                              Â·
+                              ·
                             </span>
                             <span className="hidden sm:inline">Read-only snapshot</span>
                           </span>
                           <button
                             type="button"
                             onClick={handleExport}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#14171B] px-2.5 py-1 text-[11px] text-[#D0D4DA] transition-colors hover:border-white/[0.22] hover:text-white"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#14171B] px-2.5 py-1 text-[11px] text-[#D0D4DA] transition-colors hover:border-white/[0.22] hover:text-white cursor-pointer"
                           >
                             {exported ? (
                               <Check className="h-3 w-3 text-emerald-400" />
@@ -559,11 +952,31 @@ export function WorkspacePreview() {
                     {inspectorTab === 'activity' && (
                       <div className="space-y-2.5 font-mono text-[11.5px]">
                         {[
-                          { time: '12:04:01.08', event: 'schema.loaded', detail: `${currentSql.label} Â· 14 tables` },
-                          { time: '12:04:01.64', event: 'sql.generated', detail: 'Dialect synthesis complete' },
-                          { time: '12:04:01.71', event: 'ast.validated', detail: 'SELECT only Â· 0 mutations' },
-                          { time: '12:04:04.22', event: 'approval.granted', detail: 'Explicit user confirmation' },
-                          { time: '12:04:04.26', event: 'query.completed', detail: `10 rows Â· ${execLatency}` },
+                          {
+                            time: '12:04:01.08',
+                            event: 'schema.loaded',
+                            detail: `${dialectInfo.label} · ${scenario.rowCountLabel}`,
+                          },
+                          {
+                            time: '12:04:01.64',
+                            event: 'sql.generated',
+                            detail: 'Dialect synthesis complete',
+                          },
+                          {
+                            time: '12:04:01.71',
+                            event: 'ast.validated',
+                            detail: 'SELECT only · 0 mutations',
+                          },
+                          {
+                            time: '12:04:04.22',
+                            event: 'approval.granted',
+                            detail: 'Explicit user confirmation',
+                          },
+                          {
+                            time: '12:04:04.26',
+                            event: 'query.completed',
+                            detail: `${scenario.totalRowsLabel} · ${execLatency}`,
+                          },
                         ].map((item) => (
                           <div
                             key={item.event}
@@ -591,7 +1004,7 @@ export function WorkspacePreview() {
                           </p>
                           <p className="mt-1 font-mono text-[#F5F6F7]">Statement: SELECT</p>
                           <p className="mt-0.5 font-mono text-[11.5px] text-[#A0A4AA]">
-                            Dialect: {currentSql.label} Â· Target: employees
+                            Dialect: {dialectInfo.label} · Target: {scenario.table}
                           </p>
                         </div>
                         {[
@@ -599,7 +1012,10 @@ export function WorkspacePreview() {
                           { label: 'Multi-statement injection', value: 'None detected' },
                           {
                             label: 'Explicit row bound',
-                            value: dialect === 'oracle' ? 'FETCH FIRST 10' : 'LIMIT 10',
+                            value:
+                              dialect === 'oracle'
+                                ? scenario.rowBoundOracle
+                                : scenario.rowBoundPostgres,
                           },
                           { label: 'Execution gate', value: 'Approval required' },
                         ].map((rule) => (
