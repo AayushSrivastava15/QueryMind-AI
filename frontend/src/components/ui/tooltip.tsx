@@ -8,19 +8,27 @@ export function Tooltip({
   content,
   children,
   className,
+  side = "top",
+  disabled = false,
 }: {
   content: string;
   children: ReactNode;
   className?: string;
+  side?: "top" | "right" | "bottom" | "left";
+  disabled?: boolean;
 }) {
+  if (disabled || !content) {
+    return <>{children}</>;
+  }
+
   return (
     <BaseTooltip.Root>
       <BaseTooltip.Trigger render={<span className="inline-flex">{children}</span>} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner sideOffset={8}>
+        <BaseTooltip.Positioner side={side} sideOffset={8} className="z-[80]">
           <BaseTooltip.Popup
             className={cn(
-              "z-50 rounded-md border border-white/12 bg-[#121A2B] px-2.5 py-1.5 text-xs text-[#F5F7FF] shadow-lg",
+              "z-[80] max-w-xs rounded-md border border-[var(--qm-border-strong)] bg-[var(--qm-surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--qm-text)] shadow-[var(--qm-shadow-md)]",
               className,
             )}
           >

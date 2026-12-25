@@ -31,6 +31,51 @@ const SettingsPage = lazy(() =>
     default: m.SettingsPage,
   })),
 );
+const ConnectionsPage = lazy(() =>
+  import("../pages/ConnectionsPage").then((m) => ({
+    default: m.ConnectionsPage,
+  })),
+);
+const SavedQueriesPage = lazy(() =>
+  import("../pages/SavedQueriesPage").then((m) => ({
+    default: m.SavedQueriesPage,
+  })),
+);
+const MacrosPage = lazy(() =>
+  import("../pages/MacrosPage").then((m) => ({
+    default: m.MacrosPage,
+  })),
+);
+const ModelCataloguePage = lazy(() =>
+  import("../pages/ModelCataloguePage").then((m) => ({
+    default: m.ModelCataloguePage,
+  })),
+);
+const LocalAiPage = lazy(() =>
+  import("../pages/LocalAiPage").then((m) => ({
+    default: m.LocalAiPage,
+  })),
+);
+const UsageCreditsPage = lazy(() =>
+  import("../pages/UsageCreditsPage").then((m) => ({
+    default: m.UsageCreditsPage,
+  })),
+);
+const SecurityCenterPage = lazy(() =>
+  import("../pages/SecurityCenterPage").then((m) => ({
+    default: m.SecurityCenterPage,
+  })),
+);
+const ApiKeyVaultPage = lazy(() =>
+  import("../pages/ApiKeyVaultPage").then((m) => ({
+    default: m.ApiKeyVaultPage,
+  })),
+);
+const AuditLogsPage = lazy(() =>
+  import("../pages/AuditLogsPage").then((m) => ({
+    default: m.AuditLogsPage,
+  })),
+);
 const NotFoundPage = lazy(() =>
   import("../features/foundation/NotFoundPage").then((m) => ({
     default: m.NotFoundPage,
@@ -222,6 +267,96 @@ export function AppRoutes() {
               <PageTransition>
                 <RequireAuth>
                   <SettingsPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/connections"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <ConnectionsPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/saved-queries"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <SavedQueriesPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/macros"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <MacrosPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/models"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <ModelCataloguePage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/local-ai"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <LocalAiPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/usage"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <UsageCreditsPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/security"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <SecurityCenterPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/vault"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <ApiKeyVaultPage />
+                </RequireAuth>
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/audit"
+            element={
+              <PageTransition>
+                <RequireAuth>
+                  <AuditLogsPage />
                 </RequireAuth>
               </PageTransition>
             }

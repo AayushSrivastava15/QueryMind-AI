@@ -130,4 +130,33 @@ describe("DashboardSidebar", () => {
     fireEvent.click(parentBtn);
     expect(parentBtn).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("supports collapsed icon-only rail mode and right-edge toggle button", () => {
+    const onToggleCollapse = vi.fn();
+    const onSelect = vi.fn();
+
+    render(
+      <DashboardSidebar
+        workspaces={workspaces}
+        activeWorkspaceId="ws-1"
+        navGroups={navGroups}
+        activeId="all"
+        onSelect={onSelect}
+        collapsed
+        onToggleCollapse={onToggleCollapse}
+      />,
+    );
+
+    const expandBtn = screen.getByRole("button", { name: "Expand sidebar" });
+    fireEvent.click(expandBtn);
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
+
+    // Parent item with children triggers onSelect directly while collapsed
+    const studioBtn = screen.getByRole("button", { name: "Query Studio" });
+    fireEvent.click(studioBtn);
+    expect(onSelect).toHaveBeenCalledWith("studio");
+
+    // Section headings are replaced with separators in collapsed mode
+    expect(screen.queryByText("Workspaces")).not.toBeInTheDocument();
+  });
 });

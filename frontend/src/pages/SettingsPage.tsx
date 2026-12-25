@@ -1,51 +1,41 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useCallback, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Check,
   Code2,
   Copy,
+  Cpu,
+  Database,
+  Download,
+  ExternalLink,
   KeyRound,
   Keyboard,
-  LayoutDashboard,
+  Layers,
   Lock,
-  LogIn,
-  LogOut,
-  Menu,
   Monitor,
   Moon,
   Palette,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pencil,
   Plus,
-  Search,
   ShieldCheck,
   Sun,
   Terminal,
   Trash2,
   Type,
   User as UserIcon,
-  X,
 } from "lucide-react";
-import { isMacPlatform, CommandPalette } from "../components/app/CommandPalette";
-import { UserProfileMenu } from "../components/app/UserProfileMenu";
-import { ByokVaultDialog } from "../components/studio/ByokVaultDialog";
+import { isMacPlatform } from "../components/app/CommandPalette";
+import { EnterpriseShell } from "../components/layout/EnterpriseShell";
 import {
   useTheme,
   type FontSizePreference,
   type ThemePreference,
 } from "../components/theme/ThemeProvider";
 import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
+import { Button, buttonVariants } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import {
-  DashboardSidebar,
-  type NavGroupData,
-  type NavItemData,
-  type WorkspaceOption,
-} from "../components/ui/dashboard-sidebar";
 import { Select } from "../components/ui/select";
+import { getDesktopBridge } from "../config/env";
 import { useAuth } from "../features/auth/AuthContext";
 import {
   formatKeyboardEventShortcut,
@@ -53,10 +43,23 @@ import {
   type MacroTarget,
   type UserMacro,
 } from "../hooks/useMacros";
-import { listWorkspaces } from "../services/workspaceApi";
-import type { ByokCredentialDto, WorkspaceDto } from "../types/api";
+import { useReleases } from "../hooks/useReleases";
+import {
+  getUserPreferences,
+  saveUserPreferences,
+  type LocalRuntimeId,
+  type UserPreferences,
+  type WorkspaceEnvironment,
+} from "../lib/workspacePrefs";
+import type { AiModePreference, DatabaseEngine, SslMode } from "../types/api";
 
-type SettingsSection = "profile" | "appearance" | "security" | "shortcuts";
+type SettingsSection =
+  | "profile"
+  | "appearance"
+  | "security"
+  | "ai"
+  | "database"
+  | "shortcuts";
 
 const NAV_ITEMS: {
   id: SettingsSection;
@@ -67,7 +70,7 @@ const NAV_ITEMS: {
   {
     id: "profile",
     label: "Profile Information",
-    description: "Identity, role & account ID",
+    description: "Identity, provider & account ID",
     icon: UserIcon,
   },
   {
@@ -79,13 +82,25 @@ const NAV_ITEMS: {
   {
     id: "security",
     label: "Privacy & Security",
-    description: "API keys, encryption & data policy",
+    description: "Sessions, encryption & policy",
     icon: ShieldCheck,
+  },
+  {
+    id: "ai",
+    label: "AI Preferences",
+    description: "Default provider & local runtime",
+    icon: Cpu,
+  },
+  {
+    id: "database",
+    label: "Database Preferences",
+    description: "Engine, TLS & environment defaults",
+    icon: Database,
   },
   {
     id: "shortcuts",
     label: "Keyboard Shortcuts",
-    description: "Quick navigation keys",
+    description: "Shortcuts & custom macros",
     icon: Keyboard,
   },
 ];
@@ -95,24 +110,36 @@ const THEME_CARDS: {
   title: string;
   description: string;
   icon: typeof Sun;
+  previewBg: string;
+  previewCard: string;
+  previewBar: string;
 }[] = [
   {
     value: "light",
-    title: "Light Grey",
-    description: "Default calm blue-grey desktop surface (#E7ECEF).",
+    title: "Light",
+    description: "Soft light-grey desktop surface (#E7ECEF).",
     icon: Sun,
+    previewBg: "bg-[#e7ecef]",
+    previewCard: "bg-[#f8f9fa] border-[#c6d2d8]",
+    previewBar: "bg-[#607d8b]",
   },
   {
     value: "dark",
     title: "Dark",
     description: "Pure black monochrome developer interface (#000000).",
     icon: Moon,
+    previewBg: "bg-[#000000]",
+    previewCard: "bg-[#171717] border-[#2e2e2e]",
+    previewBar: "bg-[#f5f5f5]",
   },
   {
     value: "system",
-    title: "System (Automatic)",
-    description: "Matches your Windows or macOS appearance automatically.",
+    title: "System",
+    description: "Automatically follows your OS appearance setting.",
     icon: Monitor,
+    previewBg: "bg-gradient-to-r from-[#e7ecef] to-[#000000]",
+    previewCard: "bg-[#737373]/30 border-[#737373]/50",
+    previewBar: "bg-[#607d8b]",
   },
 ];
 
@@ -147,46 +174,51 @@ function isValidSection(value: string | null): value is SettingsSection {
     value === "profile" ||
     value === "appearance" ||
     value === "security" ||
+    value === "ai" ||
+    value === "database" ||
     value === "shortcuts"
   );
 }
 
 export function SettingsPage() {
-  const { user, profile, isLocalSession, signOut, getIdToken } = useAuth();
-  const navigate = useNavigate();
+  const { user, profile, isLocalSession } = useAuth();
   const { preference, resolvedTheme, setPreference, fontSize, setFontSize } = useTheme();
-  const prefersReducedMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isDesktopApp = Boolean(getDesktopBridge());
+  const { release, loading: releaseLoading, error: releaseError } = useReleases();
 
   const initialTab = searchParams.get("tab");
-  const activeSection: SettingsSection = isValidSection(initialTab) ? initialTab : "profile";
-  const activeMeta = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
+  const activeSection: SettingsSection = isValidSection(initialTab)
+    ? initialTab
+    : "profile";
+  const activeMeta =
+    NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
 
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem("qm-workspaces-sidebar-open");
-      return saved === null ? true : saved === "true";
-    } catch {
-      return true;
-    }
-  });
-
-  const toggleDesktopSidebar = useCallback((next: boolean) => {
-    setDesktopSidebarOpen(next);
-    try {
-      window.localStorage.setItem("qm-workspaces-sidebar-open", String(next));
-    } catch {
-      // ignore storage failures
-    }
-  }, []);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
-  const [vaultOpen, setVaultOpen] = useState(false);
-  const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
-  const [keyCountHint, setKeyCountHint] = useState<number | null>(null);
   const [copiedAccountId, setCopiedAccountId] = useState(false);
+
+  // Persisted AI & Database Preferences
+  const [savedPrefs, setSavedPrefs] = useState<UserPreferences>(() =>
+    getUserPreferences(),
+  );
+  const [draftPrefs, setDraftPrefs] = useState<UserPreferences>(() =>
+    getUserPreferences(),
+  );
+  const [prefsNotice, setPrefsNotice] = useState<string | null>(null);
+  const prefsDirty = JSON.stringify(savedPrefs) !== JSON.stringify(draftPrefs);
+
+  const handleSavePrefs = () => {
+    saveUserPreferences(draftPrefs);
+    setSavedPrefs(draftPrefs);
+    setPrefsNotice("Preferences saved.");
+    window.setTimeout(() => setPrefsNotice(null), 2000);
+  };
+
+  const handleCancelPrefs = () => {
+    setDraftPrefs(savedPrefs);
+    setPrefsNotice(null);
+  };
+
+  // Custom Macros state
   const { macros, addMacro, updateMacro, deleteMacro } = useMacros();
   const [macroFormOpen, setMacroFormOpen] = useState(false);
   const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
@@ -201,7 +233,7 @@ export function SettingsPage() {
 
   const selectSection = useCallback(
     (section: SettingsSection) => {
-      setMobileNavOpen(false);
+      setPrefsNotice(null);
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -213,48 +245,6 @@ export function SettingsPage() {
     },
     [setSearchParams],
   );
-
-  const handleKeysChanged = useCallback((keys: ByokCredentialDto[]) => {
-    setKeyCountHint(keys.filter((k) => k.status === "ACTIVE").length);
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const token = await getIdToken();
-        const items = await listWorkspaces(token, controller.signal);
-        setWorkspaces(items);
-        if (items.length > 0) {
-          let preferred = items[0].id;
-          try {
-            const last = window.localStorage.getItem("qm-last-workspace-id");
-            if (last && items.some((w) => w.id === last)) {
-              preferred = last;
-            }
-          } catch {
-            // ignore storage failures
-          }
-          setSelectedWorkspaceId(preferred);
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setWorkspaceLoadError("Unable to load workspaces for API Key Vault.");
-      }
-    })();
-    return () => controller.abort();
-  }, [getIdToken]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setPaletteOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   const email = isLocalSession
     ? "Not signed in (Using locally)"
@@ -275,941 +265,759 @@ export function SettingsPage() {
     }
   }
 
-  const workspaceOptions = useMemo<WorkspaceOption[]>(
-    () =>
-      workspaces.map((ws) => ({
-        id: ws.id,
-        name: ws.name,
-        subtitle:
-          ws.aiModePreference === "BYOK" ? "BYOK" : "QueryMind API",
-      })),
-    [workspaces],
-  );
-
-  const navGroups = useMemo<NavGroupData[]>(
-    () => [
-      {
-        items: [
-          {
-            id: "search",
-            title: "Search",
-            icon: Search,
-            shortcut: `${modKey}+K`,
-          },
-          {
-            id: "back-workspaces",
-            title: "Workspaces",
-            icon: LayoutDashboard,
-          },
-        ],
-      },
-      {
-        heading: "Settings",
-        items: NAV_ITEMS.map(({ id, label, icon }) => ({
-          id,
-          title: label,
-          icon,
-        })),
-      },
-    ],
-    [modKey],
-  );
-
-  const bottomItems = useMemo<NavItemData[]>(
-    () => [
-      {
-        id: "auth-action",
-        title: isLocalSession ? "Sign in" : "Log out",
-        icon: isLocalSession ? LogIn : LogOut,
-      },
-    ],
-    [isLocalSession],
-  );
-
-  const handleSidebarSelect = useCallback(
-    (id: string) => {
-      setMobileNavOpen(false);
-      if (id === "search") {
-        setPaletteOpen(true);
-      } else if (id === "back-workspaces") {
-        navigate("/workspaces");
-      } else if (isValidSection(id)) {
-        selectSection(id);
-      } else if (id === "auth-action") {
-        if (isLocalSession) {
-          void signOut().then(() => navigate("/login"));
-        } else {
-          void signOut();
-        }
-      }
-    },
-    [isLocalSession, navigate, selectSection, signOut],
-  );
-
-  const handleWorkspaceSwitch = useCallback((wsId: string) => {
-    setSelectedWorkspaceId(wsId);
-    setKeyCountHint(null);
-    setMobileNavOpen(false);
-    try {
-      window.localStorage.setItem("qm-last-workspace-id", wsId);
-    } catch {
-      // ignore storage failures
-    }
-  }, []);
+  const hasWindowsRelease =
+    release?.availability === "available" && Boolean(release.windows);
+  const hasMacRelease =
+    release?.availability === "available" && Boolean(release.macos);
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[var(--qm-bg)] text-[var(--qm-text)]">
-      {/* Desktop Full-Height Collapsible Sidebar */}
-      <aside
-        aria-label="Settings sidebar"
-        className={`hidden h-full shrink-0 overflow-hidden bg-[var(--qm-bg-secondary)] transition-all duration-300 ease-in-out lg:block ${
-          desktopSidebarOpen
-            ? "w-[260px] border-r border-[var(--qm-border)] opacity-100"
-            : "w-0 border-r-0 opacity-0"
-        }`}
-      >
-        <DashboardSidebar
-          className="w-[260px] border-none"
-          ariaLabel="Settings sections"
-          workspaces={workspaceOptions}
-          activeWorkspaceId={selectedWorkspaceId}
-          onWorkspaceSelect={handleWorkspaceSwitch}
-          workspaceFallback={{
-            name: "QueryMind AI",
-            subtitle: "Settings",
-          }}
-          navGroups={navGroups}
-          bottomItems={bottomItems}
-          activeId={activeSection}
-          onSelect={handleSidebarSelect}
-          footer={<UserProfileMenu compact placement="top" />}
-        />
-      </aside>
-
-      {/* Mobile Slide-Over Sidebar */}
-      <AnimatePresence>
-        {mobileNavOpen ? (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
-            <motion.button
-              type="button"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileNavOpen(false)}
-              aria-label="Close settings menu backdrop"
-              className="fixed inset-0 bg-[var(--qm-backdrop)]"
-            />
-            <motion.aside
-              initial={prefersReducedMotion ? false : { x: -260 }}
-              animate={{ x: 0 }}
-              exit={prefersReducedMotion ? undefined : { x: -260 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative z-10 h-full w-[260px] max-w-[85vw] border-r border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]"
-            >
-              <DashboardSidebar
-                className="w-full border-none"
-                ariaLabel="Settings sections"
-                workspaces={workspaceOptions}
-                activeWorkspaceId={selectedWorkspaceId}
-                onWorkspaceSelect={handleWorkspaceSwitch}
-                workspaceFallback={{
-                  name: "QueryMind AI",
-                  subtitle: "Settings",
-                }}
-                navGroups={navGroups}
-                bottomItems={bottomItems}
-                activeId={activeSection}
-                onSelect={handleSidebarSelect}
-                headerExtra={
-                  <button
-                    type="button"
-                    onClick={() => setMobileNavOpen(false)}
-                    aria-label="Close settings menu"
-                    className="cursor-pointer rounded-md p-1.5 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                }
-                footer={<UserProfileMenu compact placement="top" />}
-              />
-            </motion.aside>
-          </div>
-        ) : null}
-      </AnimatePresence>
-
-      {/* Right Full-Width Content Shell */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--qm-border)] bg-[var(--qm-surface)] px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open settings menu"
-              className="cursor-pointer rounded-md border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] p-1.5 text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)] lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleDesktopSidebar(!desktopSidebarOpen)}
-              aria-label={desktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-              title={desktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-              className="hidden cursor-pointer rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] lg:inline-flex"
-            >
-              {desktopSidebarOpen ? (
-                <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.5} />
-              ) : (
-                <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.5} />
-              )}
-            </button>
-            <div className="flex min-w-0 items-center gap-2 text-sm">
-              <span className="hidden text-[var(--qm-text-muted)] sm:inline">Settings</span>
-              <span className="hidden text-[var(--qm-text-muted)] sm:inline">/</span>
-              <span className="truncate font-semibold text-[var(--qm-text)]">
-                {activeMeta.label}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {isLocalSession ? (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => void signOut().then(() => navigate("/login"))}
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sign In</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void signOut()}
-                className="text-[var(--qm-error)] hover:border-[var(--qm-error)]/40 hover:bg-[var(--qm-error-soft)] hover:text-[var(--qm-error)]"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </Button>
-            )}
-          </div>
-        </header>
-
-        <main className="flex-1 overflow-y-auto px-4 py-7 sm:px-6 lg:px-10">
-          <div className="max-w-4xl">
-            <div className="mb-6">
-              <h1 className="text-2xl font-semibold tracking-tight text-[var(--qm-text)]">
-                {activeMeta.label}
-              </h1>
-              <p className="mt-1 text-sm text-[var(--qm-text-secondary)]">
-                {activeMeta.description}
-              </p>
-            </div>
-
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={activeSection}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
-                className="space-y-6"
-              >
-                {activeSection === "profile" ? (
-                  <Card className="p-6">
-                    <div className="mb-5 flex items-center gap-2.5">
-                      <UserIcon className="h-4 w-4 text-[var(--qm-accent)]" />
-                      <div>
-                        <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                          Authenticated Identity
-                        </h2>
-                        <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                          Managed by Firebase Auth.
-                        </p>
-                      </div>
-                    </div>
-
-                    <dl className="grid gap-4 sm:grid-cols-2">
-                      <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
-                        <dt className="text-xs text-[var(--qm-text-secondary)]">Display Name</dt>
-                        <dd className="mt-1 text-sm font-medium text-[var(--qm-text)]">
-                          {displayName}
-                        </dd>
-                      </div>
-                      <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
-                        <dt className="text-xs text-[var(--qm-text-secondary)]">Email Address</dt>
-                        <dd className="mt-1 text-sm font-medium text-[var(--qm-text)]">{email}</dd>
-                      </div>
-                      <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
-                        <dt className="text-xs text-[var(--qm-text-secondary)]">Assigned Role</dt>
-                        <dd className="mt-1.5">
-                          <Badge variant={isLocalSession ? "default" : "accent"}>
-                            {isLocalSession ? "LOCAL MODE" : profile?.role || "APPLICATION_USER"}
-                          </Badge>
-                        </dd>
-                      </div>
-                      <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
-                        <dt className="text-xs text-[var(--qm-text-secondary)]">Account ID</dt>
-                        <dd className="mt-1 flex items-center justify-between gap-2">
-                          <span className="truncate font-mono text-xs text-[var(--qm-text-secondary)]">
-                            {isLocalSession ? "None (stored locally on this PC)" : accountId || "—"}
-                          </span>
-                          {accountId ? (
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyAccountId()}
-                              aria-label="Copy Account ID"
-                              title="Copy Account ID"
-                              className="shrink-0 rounded p-1 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)] cursor-pointer"
-                            >
-                              {copiedAccountId ? (
-                                <Check className="h-3.5 w-3.5 text-[var(--qm-success)]" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                          ) : null}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <p className="mt-4 text-xs leading-relaxed text-[var(--qm-text-muted)]">
-                      Profile fields are read-only because display name, email, and password update endpoints are managed by your identity provider (Firebase Auth) and are not exposed by the backend API.
-                    </p>
-                  </Card>
-                ) : null}
-
-                {activeSection === "appearance" ? (
-                  <>
-                    <Card className="p-6">
-                      <div className="mb-4 flex items-center gap-2.5">
-                        <Palette className="h-4 w-4 text-[var(--qm-accent)]" />
-                        <div>
-                          <h2 className="text-base font-semibold text-[var(--qm-text)]">Theme</h2>
-                          <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                            Active theme:{" "}
-                            <span className="font-medium capitalize text-[var(--qm-text)]">
-                              {resolvedTheme}
-                            </span>
-                            {preference === "system" ? " (following OS setting)" : ""}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        {THEME_CARDS.map(({ value, title, description, icon: Icon }) => {
-                          const active = preference === value;
-                          return (
-                            <button
-                              key={value}
-                              type="button"
-                              onClick={() => setPreference(value)}
-                              className={`flex flex-col items-start rounded-lg border p-4 text-left transition-colors cursor-pointer ${
-                                active
-                                  ? "border-[var(--qm-accent)] bg-[var(--qm-accent-soft)]"
-                                  : "border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] hover:border-[var(--qm-border-strong)]"
-                              }`}
-                            >
-                              <div className="flex w-full items-center justify-between">
-                                <Icon className="h-4 w-4 text-[var(--qm-accent)]" />
-                                {active ? <Badge variant="accent">Active</Badge> : null}
-                              </div>
-                              <span className="mt-2.5 text-sm font-medium text-[var(--qm-text)]">
-                                {title}
-                              </span>
-                              <span className="mt-1 text-xs leading-relaxed text-[var(--qm-text-secondary)]">
-                                {description}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </Card>
-
-                    <Card className="p-6">
-                      <div className="mb-4 flex items-center gap-2.5">
-                        <Type className="h-4 w-4 text-[var(--qm-accent)]" />
-                        <div>
-                          <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                            Text Size
-                          </h2>
-                          <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                            Active size:{" "}
-                            <span className="font-medium capitalize text-[var(--qm-text)]">
-                              {fontSize}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        {FONT_SIZE_CARDS.map(({ value, title, description, sampleClass }) => {
-                          const active = fontSize === value;
-                          return (
-                            <button
-                              key={value}
-                              type="button"
-                              onClick={() => setFontSize(value)}
-                              className={`flex flex-col items-start rounded-lg border p-4 text-left transition-colors cursor-pointer ${
-                                active
-                                  ? "border-[var(--qm-accent)] bg-[var(--qm-accent-soft)]"
-                                  : "border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] hover:border-[var(--qm-border-strong)]"
-                              }`}
-                            >
-                              <div className="flex w-full items-center justify-between">
-                                <span className={`font-semibold text-[var(--qm-text)] ${sampleClass}`}>
-                                  Aa
-                                </span>
-                                {active ? <Badge variant="accent">Active</Badge> : null}
-                              </div>
-                              <span className="mt-2 text-sm font-medium text-[var(--qm-text)]">
-                                {title}
-                              </span>
-                              <span className="mt-1 text-xs leading-relaxed text-[var(--qm-text-secondary)]">
-                                {description}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </Card>
-                  </>
-                ) : null}
-
-                {activeSection === "security" ? (
-                  <>
-                    <Card className="p-6">
-                      <div className="mb-4 flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-2.5">
-                          <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--qm-accent)]" />
-                          <div>
-                            <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                              API Key Vault &amp; Usage History
-                            </h2>
-                            <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                              Manage encrypted BYOK keys (Gemini / OpenAI-compatible) and inspect immutable per-key audit logs.
-                            </p>
-                          </div>
-                        </div>
-                        {keyCountHint !== null ? (
-                          <Badge variant="teal" className="shrink-0">
-                            {keyCountHint} Active
-                          </Badge>
-                        ) : null}
-                      </div>
-
-                      {workspaceLoadError ? (
-                        <p className="text-sm text-[var(--qm-error)]">{workspaceLoadError}</p>
-                      ) : workspaces.length === 0 ? (
-                        <p className="text-sm text-[var(--qm-text-secondary)]">
-                          Create a workspace first to store encrypted API keys and view usage history.
-                        </p>
-                      ) : (
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                          <div className="flex-1">
-                            <label
-                              htmlFor="settings-vault-workspace"
-                              className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]"
-                            >
-                              Workspace
-                            </label>
-                            <Select
-                              id="settings-vault-workspace"
-                              value={selectedWorkspaceId}
-                              onValueChange={(nextId) => {
-                                setSelectedWorkspaceId(nextId);
-                                setKeyCountHint(null);
-                              }}
-                              options={workspaces.map((ws) => ({
-                                value: ws.id,
-                                label: ws.name,
-                                description:
-                                  ws.aiModePreference === "BYOK"
-                                    ? "BYOK (Bring Your Own Key)"
-                                    : "QueryMind API (Managed)",
-                              }))}
-                            />
-                          </div>
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="md"
-                            disabled={!selectedWorkspaceId}
-                            onClick={() => setVaultOpen(true)}
-                          >
-                            <KeyRound className="h-4 w-4" />
-                            Open Key Vault
-                          </Button>
-                        </div>
-                      )}
-                    </Card>
-
-                    <Card className="p-6">
-                      <div className="mb-4 flex items-center gap-2.5">
-                        <Lock className="h-4 w-4 text-[var(--qm-success)]" />
-                        <div>
-                          <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                            Data Privacy &amp; SQL Governance
-                          </h2>
-                          <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                            Built-in protections enforced server-side on every request.
-                          </p>
-                        </div>
-                      </div>
-
-                      <ul className="divide-y divide-[var(--qm-border)] text-sm">
-                        <li className="py-3">
-                          <div className="font-medium text-[var(--qm-text)]">
-                            Credentials stay encrypted at rest
-                          </div>
-                          <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
-                            Database passwords and BYOK API keys are encrypted with AES-256-GCM and never returned in API responses, logs, or sent to AI providers.
-                          </p>
-                        </li>
-                        <li className="py-3">
-                          <div className="font-medium text-[var(--qm-text)]">
-                            Schema-only AI context
-                          </div>
-                          <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
-                            Only relevant table and column metadata is included in prompts — never table rows or query results.
-                          </p>
-                        </li>
-                        <li className="py-3">
-                          <div className="font-medium text-[var(--qm-text)]">
-                            AST validation &amp; explicit approval
-                          </div>
-                          <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
-                            AI-generated SQL is parsed and checked against deterministic policy rules before you explicitly approve and run it.
-                          </p>
-                        </li>
-                        <li className="pt-3">
-                          <div className="font-medium text-[var(--qm-text)]">
-                            Workspace isolation
-                          </div>
-                          <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
-                            API keys, connections, and query approvals are bound to your authenticated user ID and workspace ID.
-                          </p>
-                        </li>
-                      </ul>
-                    </Card>
-                  </>
-                ) : null}
-
-                {activeSection === "shortcuts" ? (
-                  <>
-                    <Card className="p-6">
-                      <div className="mb-4 flex items-center gap-2.5">
-                        <Keyboard className="h-4 w-4 text-[var(--qm-accent)]" />
-                        <div>
-                          <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                            Shortcuts Reference
-                          </h2>
-                          <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                            Navigate faster across Workspaces, Settings, and Query Studio.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="space-y-5">
-                        <div>
-                          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
-                            Navigation &amp; Palette
-                          </p>
-                          <div className="divide-y divide-[var(--qm-border)] text-sm">
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Open Command Palette
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                {modKey} + K
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Open Account &amp; Settings
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                Alt + ,
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Toggle Light / Dark Theme
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                Alt + Shift + D
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Close active modal or palette
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                Esc
-                              </kbd>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--qm-text-muted)]">
-                            Query Studio
-                          </p>
-                          <div className="divide-y divide-[var(--qm-border)] text-sm">
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Focus NL-to-SQL prompt composer
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                {modKey} + /
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Toggle left sidebar
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                {modKey} + B
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Start New Chat Session
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                Alt + N
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Submit NL-to-SQL prompt
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                Enter
-                              </kbd>
-                            </div>
-                            <div className="flex items-center justify-between py-2.5">
-                              <span className="text-[var(--qm-text-secondary)]">
-                                Insert newline in prompt composer
-                              </span>
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2.5 py-1 font-mono text-xs text-[var(--qm-text)]">
-                                Shift + Enter
-                              </kbd>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </Card>
-
-                    <Card className="p-6">
-                      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
-                          <Terminal className="h-4 w-4 text-[var(--qm-accent)]" />
-                          <div>
-                            <h2 className="text-base font-semibold text-[var(--qm-text)]">
-                              Custom Macros
-                            </h2>
-                            <p className="mt-0.5 text-sm text-[var(--qm-text-secondary)]">
-                              Save reusable prompt or SQL templates and run them from{" "}
-                              <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--qm-text)]">
-                                {modKey} + K
-                              </kbd>{" "}
-                              or your custom shortcut.
-                            </p>
-                          </div>
-                        </div>
-
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={() => {
-                            setEditingMacroId(null);
-                            setMacroName("");
-                            setMacroShortcut("");
-                            setMacroTarget("prompt");
-                            setMacroContent("");
-                            setMacroError(null);
-                            setMacroFormOpen(true);
-                          }}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Add Macro
-                        </Button>
-                      </div>
-
-                      <AnimatePresence initial={false}>
-                        {macroFormOpen ? (
-                          <motion.form
-                            key="macro-editor"
-                            initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                            transition={{ duration: 0.16, ease: "easeOut" }}
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              setMacroError(null);
-                              if (!macroName.trim()) {
-                                setMacroError("Macro name is required.");
-                                return;
-                              }
-                              if (!macroContent.trim()) {
-                                setMacroError("Macro template content is required.");
-                                return;
-                              }
-                              if (editingMacroId) {
-                                updateMacro(editingMacroId, {
-                                  name: macroName,
-                                  shortcut: macroShortcut,
-                                  target: macroTarget,
-                                  content: macroContent,
-                                });
-                              } else {
-                                addMacro({
-                                  name: macroName,
-                                  shortcut: macroShortcut,
-                                  target: macroTarget,
-                                  content: macroContent,
-                                });
-                              }
-                              setMacroFormOpen(false);
-                              setEditingMacroId(null);
-                              setMacroRecording(false);
-                            }}
-                            className="mb-5 space-y-3.5 rounded-xl border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]/55 p-4"
-                          >
-                            {macroError ? (
-                              <p
-                                role="alert"
-                                className="rounded-lg border border-[var(--qm-error)]/30 bg-[var(--qm-error-soft)] px-3 py-2 text-xs text-[var(--qm-error)]"
-                              >
-                                {macroError}
-                              </p>
-                            ) : null}
-
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <div>
-                                <label
-                                  htmlFor="macro-name"
-                                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
-                                >
-                                  Macro name
-                                </label>
-                                <input
-                                  id="macro-name"
-                                  type="text"
-                                  value={macroName}
-                                  onChange={(e) => setMacroName(e.target.value)}
-                                  placeholder="Top 25 recent rows"
-                                  className="qm-input px-3 py-1.5"
-                                />
-                              </div>
-
-                              <div>
-                                <label
-                                  htmlFor="macro-shortcut"
-                                  className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
-                                >
-                                  Shortcut (optional)
-                                </label>
-                                <input
-                                  id="macro-shortcut"
-                                  type="text"
-                                  readOnly={macroRecording}
-                                  value={macroRecording ? "Press keys (e.g. Alt+1)..." : macroShortcut}
-                                  onFocus={() => setMacroRecording(true)}
-                                  onBlur={() => setMacroRecording(false)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Escape") {
-                                      setMacroRecording(false);
-                                      e.currentTarget.blur();
-                                      return;
-                                    }
-                                    if (e.key === "Backspace" || e.key === "Delete") {
-                                      e.preventDefault();
-                                      setMacroShortcut("");
-                                      return;
-                                    }
-                                    const combo = formatKeyboardEventShortcut(e.nativeEvent);
-                                    if (combo) {
-                                      e.preventDefault();
-                                      setMacroShortcut(combo);
-                                      setMacroRecording(false);
-                                      e.currentTarget.blur();
-                                    }
-                                  }}
-                                  placeholder="Click & press e.g. Alt+1"
-                                  className="qm-input px-3 py-1.5 font-mono text-xs"
-                                />
-                              </div>
-                            </div>
-
-                            <div>
-                              <span className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]">
-                                Insert target
-                              </span>
-                              <div className="inline-grid grid-cols-2 gap-1 rounded-full border border-[var(--qm-border)] bg-[var(--qm-surface)] p-1">
-                                {(
-                                  [
-                                    { value: "prompt", label: "Prompt Composer" },
-                                    { value: "sql", label: "New SQL Tab" },
-                                  ] as const
-                                ).map((opt) => {
-                                  const active = macroTarget === opt.value;
-                                  return (
-                                    <button
-                                      key={opt.value}
-                                      type="button"
-                                      onClick={() => setMacroTarget(opt.value)}
-                                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                                        active
-                                          ? "bg-[var(--qm-surface-elevated)] text-[var(--qm-text)] shadow-sm ring-1 ring-[var(--qm-border)]"
-                                          : "text-[var(--qm-text-secondary)] hover:text-[var(--qm-text)]"
-                                      }`}
-                                    >
-                                      {opt.label}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="macro-content"
-                                className="mb-1 block text-xs font-medium text-[var(--qm-text-secondary)]"
-                              >
-                                {macroTarget === "sql" ? "SQL template" : "Prompt template"}
-                              </label>
-                              <textarea
-                                id="macro-content"
-                                rows={3}
-                                value={macroContent}
-                                onChange={(e) => setMacroContent(e.target.value)}
-                                placeholder={
-                                  macroTarget === "sql"
-                                    ? "SELECT * FROM table_name FETCH FIRST 25 ROWS ONLY"
-                                    : "Show the 25 most recent records grouped by status"
-                                }
-                                className="qm-input p-3 font-mono text-xs"
-                              />
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setMacroFormOpen(false);
-                                  setEditingMacroId(null);
-                                  setMacroRecording(false);
-                                  setMacroError(null);
-                                }}
-                              >
-                                Cancel
-                              </Button>
-                              <Button type="submit" variant="primary" size="sm">
-                                {editingMacroId ? "Save Macro" : "Create Macro"}
-                              </Button>
-                            </div>
-                          </motion.form>
-                        ) : null}
-                      </AnimatePresence>
-
-                      {macros.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-[var(--qm-border)] px-4 py-7 text-center">
-                          <p className="text-sm font-medium text-[var(--qm-text)]">
-                            No custom macros yet
-                          </p>
-                          <p className="mt-1 text-xs text-[var(--qm-text-secondary)]">
-                            Add reusable prompts or SQL snippets to trigger them in one keystroke
-                            inside Query Studio.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-[var(--qm-border)]">
-                          {macros.map((macro: UserMacro) => (
-                            <div
-                              key={macro.id}
-                              className="flex flex-wrap items-center justify-between gap-3 py-3"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  {macro.target === "sql" ? (
-                                    <Code2 className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
-                                  ) : (
-                                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--qm-accent)]" />
-                                  )}
-                                  <span className="truncate text-sm font-medium text-[var(--qm-text)]">
-                                    {macro.name}
-                                  </span>
-                                  <Badge variant="default">
-                                    {macro.target === "sql" ? "SQL Tab" : "Prompt"}
-                                  </Badge>
-                                </div>
-                                <p className="mt-1 truncate font-mono text-xs text-[var(--qm-text-muted)]">
-                                  {macro.content}
-                                </p>
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                {macro.shortcut ? (
-                                  <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2 py-0.5 font-mono text-xs text-[var(--qm-text)]">
-                                    {macro.shortcut}
-                                  </kbd>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  aria-label={`Edit macro ${macro.name}`}
-                                  onClick={() => {
-                                    setEditingMacroId(macro.id);
-                                    setMacroName(macro.name);
-                                    setMacroShortcut(macro.shortcut);
-                                    setMacroTarget(macro.target);
-                                    setMacroContent(macro.content);
-                                    setMacroError(null);
-                                    setMacroFormOpen(true);
-                                  }}
-                                  className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-bg-secondary)] hover:text-[var(--qm-text)] cursor-pointer"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Delete macro ${macro.name}`}
-                                  onClick={() => deleteMacro(macro.id)}
-                                  className="rounded-md p-1.5 text-[var(--qm-text-secondary)] transition-colors hover:bg-[var(--qm-error-soft)] hover:text-[var(--qm-error)] cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </Card>
-                  </>
-                ) : null}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        </main>
+    <EnterpriseShell breadcrumb="Settings" subBreadcrumb={activeMeta.label}>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight text-[var(--qm-text)]">
+          Settings
+        </h1>
+        <p className="mt-1 text-sm text-[var(--qm-text-secondary)]">
+          Manage your profile, appearance, security posture, default AI &amp; database preferences, and shortcuts.
+        </p>
       </div>
 
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} workspaces={workspaces} />
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        {/* Dedicated Settings Secondary Sidebar */}
+        <nav
+          aria-label="Settings sections"
+          className="flex w-full shrink-0 gap-1 overflow-x-auto pb-2 lg:w-60 lg:flex-col lg:overflow-visible lg:pb-0"
+        >
+          {NAV_ITEMS.map(({ id, label, description, icon: Icon }) => {
+            const active = activeSection === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => selectSection(id)}
+                aria-current={active ? "page" : undefined}
+                className={`flex shrink-0 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors lg:w-full ${
+                  active
+                    ? "border-[var(--qm-accent)]/35 bg-[var(--qm-accent-soft)] text-[var(--qm-text)]"
+                    : "border-transparent text-[var(--qm-text-secondary)] hover:bg-[var(--qm-surface)] hover:text-[var(--qm-text)]"
+                }`}
+              >
+                <Icon
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    active ? "text-[var(--qm-accent)]" : "text-[var(--qm-text-muted)]"
+                  }`}
+                />
+                <span className="min-w-0">
+                  <span className="block whitespace-nowrap text-sm font-medium leading-tight lg:whitespace-normal">
+                    {label}
+                  </span>
+                  <span className="mt-0.5 hidden truncate text-xs text-[var(--qm-text-muted)] lg:block">
+                    {description}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
 
-      {selectedWorkspaceId ? (
-        <ByokVaultDialog
-          open={vaultOpen}
-          onOpenChange={setVaultOpen}
-          workspaceId={selectedWorkspaceId}
-          getIdToken={getIdToken}
-          onKeysChanged={handleKeysChanged}
-        />
-      ) : null}
-    </div>
+        {/* Settings Content Column */}
+        <div className="min-w-0 flex-1 max-w-3xl space-y-6">
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--qm-text)]">
+              {activeMeta.label}
+            </h2>
+            <p className="text-xs text-[var(--qm-text-secondary)]">
+              {activeMeta.description}
+            </p>
+          </div>
+
+          {prefsNotice ? (
+            <div className="flex items-center gap-2 rounded-lg border border-[var(--qm-success)]/30 bg-[var(--qm-success-soft)] px-3.5 py-2 text-xs text-[var(--qm-success)]">
+              <Check className="h-4 w-4 shrink-0" />
+              <span>{prefsNotice}</span>
+            </div>
+          ) : null}
+
+          {/* 1. Profile Information */}
+          {activeSection === "profile" ? (
+            <Card className="p-6">
+              <div className="mb-5 flex items-center gap-2.5">
+                <UserIcon className="h-4 w-4 text-[var(--qm-accent)]" />
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--qm-text)]">
+                    Authenticated Identity
+                  </h3>
+                  <p className="text-xs text-[var(--qm-text-secondary)]">
+                    Managed by your identity provider.
+                  </p>
+                </div>
+              </div>
+
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
+                  <dt className="text-xs text-[var(--qm-text-secondary)]">Display Name</dt>
+                  <dd className="mt-1 text-sm font-medium text-[var(--qm-text)]">
+                    {displayName}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
+                  <dt className="text-xs text-[var(--qm-text-secondary)]">Email Address</dt>
+                  <dd className="mt-1 truncate text-sm font-medium text-[var(--qm-text)]">
+                    {email}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
+                  <dt className="text-xs text-[var(--qm-text-secondary)]">
+                    Authentication Provider
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-[var(--qm-text)]">
+                    {isLocalSession ? "Local Desktop Session" : "Firebase Authentication"}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3">
+                  <dt className="text-xs text-[var(--qm-text-secondary)]">Assigned Role</dt>
+                  <dd className="mt-1.5">
+                    <Badge variant={isLocalSession ? "default" : "accent"}>
+                      {isLocalSession ? "LOCAL MODE" : profile?.role || "APPLICATION_USER"}
+                    </Badge>
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] px-4 py-3 sm:col-span-2">
+                  <dt className="text-xs text-[var(--qm-text-secondary)]">Account ID</dt>
+                  <dd className="mt-1 flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-xs text-[var(--qm-text-secondary)]">
+                      {isLocalSession ? "None (stored locally)" : accountId || "—"}
+                    </span>
+                    {accountId ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyAccountId()}
+                        aria-label="Copy Account ID"
+                        className="shrink-0 cursor-pointer rounded p-1 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-accent-soft)] hover:text-[var(--qm-text)]"
+                      >
+                        {copiedAccountId ? (
+                          <Check className="h-3.5 w-3.5 text-[var(--qm-success)]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    ) : null}
+                  </dd>
+                </div>
+              </dl>
+
+              <p className="mt-4 text-xs leading-relaxed text-[var(--qm-text-muted)]">
+                Profile fields are read-only because display name, email, and password updates are managed by Firebase Authentication and are not exposed by the QueryMind AI backend API. To sign out, use the account dropdown at the bottom of the sidebar.
+              </p>
+            </Card>
+          ) : null}
+
+          {/* 2. Appearance */}
+          {activeSection === "appearance" ? (
+            <>
+              <Card className="p-6">
+                <div className="mb-4 flex items-center gap-2.5">
+                  <Palette className="h-4 w-4 text-[var(--qm-accent)]" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--qm-text)]">Theme</h3>
+                    <p className="text-xs text-[var(--qm-text-secondary)]">
+                      Active theme:{" "}
+                      <span className="font-medium capitalize text-[var(--qm-text)]">
+                        {resolvedTheme}
+                      </span>
+                      {preference === "system" ? " (following OS setting)" : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {THEME_CARDS.map(
+                    ({
+                      value,
+                      title,
+                      description,
+                      icon: Icon,
+                      previewBg,
+                      previewCard,
+                      previewBar,
+                    }) => {
+                      const active = preference === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setPreference(value)}
+                          className={`flex cursor-pointer flex-col items-start rounded-lg border p-3.5 text-left transition-colors ${
+                            active
+                              ? "border-[var(--qm-accent)] bg-[var(--qm-accent-soft)]"
+                              : "border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] hover:border-[var(--qm-border-strong)]"
+                          }`}
+                        >
+                          {/* Mini theme preview */}
+                          <div
+                            aria-hidden="true"
+                            className={`mb-3 flex h-12 w-full items-center gap-2 rounded-md border border-[var(--qm-border)] p-2 ${previewBg}`}
+                          >
+                            <span className={`h-full w-4 rounded-sm ${previewBar}`} />
+                            <span className={`h-full flex-1 rounded-sm border ${previewCard}`} />
+                          </div>
+                          <div className="flex w-full items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--qm-text)]">
+                              <Icon className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+                              {title}
+                            </span>
+                            {active ? <Badge variant="accent">Active</Badge> : null}
+                          </div>
+                          <span className="mt-1 text-xs leading-relaxed text-[var(--qm-text-secondary)]">
+                            {description}
+                          </span>
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              </Card>
+
+              <Card className="p-6">
+                <div className="mb-4 flex items-center gap-2.5">
+                  <Type className="h-4 w-4 text-[var(--qm-accent)]" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--qm-text)]">
+                      Text Size
+                    </h3>
+                    <p className="text-xs text-[var(--qm-text-secondary)]">
+                      Active size:{" "}
+                      <span className="font-medium capitalize text-[var(--qm-text)]">
+                        {fontSize}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {FONT_SIZE_CARDS.map(({ value, title, description, sampleClass }) => {
+                    const active = fontSize === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setFontSize(value)}
+                        className={`flex cursor-pointer flex-col items-start rounded-lg border p-4 text-left transition-colors ${
+                          active
+                            ? "border-[var(--qm-accent)] bg-[var(--qm-accent-soft)]"
+                            : "border-[var(--qm-border)] bg-[var(--qm-surface-elevated)] hover:border-[var(--qm-border-strong)]"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span className={`font-semibold text-[var(--qm-text)] ${sampleClass}`}>
+                            Aa
+                          </span>
+                          {active ? <Badge variant="accent">Active</Badge> : null}
+                        </div>
+                        <span className="mt-2 text-sm font-medium text-[var(--qm-text)]">
+                          {title}
+                        </span>
+                        <span className="mt-1 text-xs leading-relaxed text-[var(--qm-text-secondary)]">
+                          {description}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+            </>
+          ) : null}
+
+          {/* 3. Privacy & Security */}
+          {activeSection === "security" ? (
+            <Card className="p-6">
+              <div className="mb-4 flex items-center gap-2.5">
+                <Lock className="h-4 w-4 text-[var(--qm-success)]" />
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--qm-text)]">
+                    Privacy, Session &amp; SQL Governance
+                  </h3>
+                  <p className="text-xs text-[var(--qm-text-secondary)]">
+                    Security controls enforced server-side on every request.
+                  </p>
+                </div>
+              </div>
+
+              <ul className="divide-y divide-[var(--qm-border)] text-sm">
+                <li className="py-3">
+                  <div className="font-medium text-[var(--qm-text)]">
+                    Active session
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
+                    {isLocalSession
+                      ? "Running in local session mode on this device."
+                      : `Authenticated via Firebase Auth as ${email}.`}
+                  </p>
+                </li>
+                <li className="py-3">
+                  <div className="font-medium text-[var(--qm-text)]">
+                    Credentials encrypted at rest
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
+                    Database passwords and BYOK API keys are encrypted with AES-256-GCM and never returned in API responses or sent to external AI providers.
+                  </p>
+                </li>
+                <li className="py-3">
+                  <div className="font-medium text-[var(--qm-text)]">
+                    Schema-only AI context
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
+                    Only relevant table and column metadata is transmitted to AI providers — never query result rows.
+                  </p>
+                </li>
+                <li className="pt-3">
+                  <div className="font-medium text-[var(--qm-text)]">
+                    AST validation &amp; explicit approval
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
+                    Every AI-generated SQL query is AST-validated against deterministic policy rules before execution.
+                  </p>
+                </li>
+              </ul>
+
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--qm-border)] pt-4">
+                <Link
+                  to="/security"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Open Security Center
+                </Link>
+                <Link
+                  to="/vault"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Open API Key Vault
+                </Link>
+              </div>
+            </Card>
+          ) : null}
+
+          {/* 4. AI Preferences */}
+          {activeSection === "ai" ? (
+            <Card className="p-6 space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="pref-default-ai-mode"
+                    className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
+                    Default AI provider for new workspaces
+                  </label>
+                  <Select<AiModePreference>
+                    id="pref-default-ai-mode"
+                    value={draftPrefs.defaultAiMode}
+                    onValueChange={(next) =>
+                      setDraftPrefs((p) => ({ ...p, defaultAiMode: next }))
+                    }
+                    options={[
+                      { value: "QUERYMIND_API", label: "QueryMind API (Managed)" },
+                      { value: "BYOK", label: "BYOK (Bring Your Own Key)" },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="pref-default-local-runtime"
+                    className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
+                    Preferred local AI runtime
+                  </label>
+                  <Select<LocalRuntimeId>
+                    id="pref-default-local-runtime"
+                    value={draftPrefs.defaultLocalRuntime}
+                    onValueChange={(next) =>
+                      setDraftPrefs((p) => ({ ...p, defaultLocalRuntime: next }))
+                    }
+                    options={[
+                      { value: "ollama", label: "Ollama (Recommended)" },
+                      { value: "lmstudio", label: "LM Studio" },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 border-t border-[var(--qm-border)] pt-4">
+                <Link
+                  to="/models"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Browse Model Catalogue
+                </Link>
+                <Link
+                  to="/local-ai"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <Cpu className="h-3.5 w-3.5" />
+                  Manage Local AI
+                </Link>
+              </div>
+
+              {prefsDirty ? (
+                <div className="flex items-center justify-end gap-2 border-t border-[var(--qm-border)] pt-4">
+                  <Button variant="ghost" size="sm" onClick={handleCancelPrefs}>
+                    Cancel
+                  </Button>
+                  <Button variant="primary" size="sm" onClick={handleSavePrefs}>
+                    Save Preferences
+                  </Button>
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {/* 5. Database Preferences */}
+          {activeSection === "database" ? (
+            <Card className="p-6 space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="pref-default-engine"
+                    className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
+                    Default database engine
+                  </label>
+                  <Select<DatabaseEngine>
+                    id="pref-default-engine"
+                    value={draftPrefs.defaultEngine}
+                    onValueChange={(next) =>
+                      setDraftPrefs((p) => ({ ...p, defaultEngine: next }))
+                    }
+                    options={[
+                      { value: "POSTGRESQL", label: "PostgreSQL" },
+                      { value: "ORACLE", label: "Oracle Database" },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="pref-default-ssl"
+                    className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
+                    Default SSL/TLS mode
+                  </label>
+                  <Select<SslMode>
+                    id="pref-default-ssl"
+                    value={draftPrefs.defaultSslMode}
+                    onValueChange={(next) =>
+                      setDraftPrefs((p) => ({ ...p, defaultSslMode: next }))
+                    }
+                    options={[
+                      { value: "REQUIRE", label: "REQUIRE (Encrypted TLS)" },
+                      { value: "VERIFY_FULL", label: "VERIFY_FULL (Strict CA)" },
+                      { value: "DISABLE", label: "DISABLE (Plain TCP)" },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="pref-default-env"
+                    className="mb-1.5 block text-xs font-medium text-[var(--qm-text-secondary)]"
+                  >
+                    Default workspace environment label
+                  </label>
+                  <Select<WorkspaceEnvironment>
+                    id="pref-default-env"
+                    value={draftPrefs.defaultEnvironment}
+                    onValueChange={(next) =>
+                      setDraftPrefs((p) => ({ ...p, defaultEnvironment: next }))
+                    }
+                    options={[
+                      { value: "Development", label: "Development" },
+                      { value: "Staging", label: "Staging" },
+                      { value: "Production", label: "Production" },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <p className="text-xs text-[var(--qm-text-muted)]">
+                Stored locally in this browser as defaults for newly created workspaces and forms. Query AST governance and approval checks remain enforced server-side.
+              </p>
+
+              {prefsDirty ? (
+                <div className="flex items-center justify-end gap-2 border-t border-[var(--qm-border)] pt-4">
+                  <Button variant="ghost" size="sm" onClick={handleCancelPrefs}>
+                    Cancel
+                  </Button>
+                  <Button variant="primary" size="sm" onClick={handleSavePrefs}>
+                    Save Preferences
+                  </Button>
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {/* 6. Keyboard Shortcuts & Macros */}
+          {activeSection === "shortcuts" ? (
+            <>
+              <Card className="p-6">
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--qm-text)]">
+                    Shortcuts Reference
+                  </h3>
+                  <Link
+                    to="/macros"
+                    className="text-xs font-medium text-[var(--qm-accent)] hover:underline"
+                  >
+                    Open Macros page →
+                  </Link>
+                </div>
+                <div className="divide-y divide-[var(--qm-border)] text-sm">
+                  {[
+                    ["Open Command Palette", `${modKey} + K`],
+                    ["Open Settings", "Alt + ,"],
+                    ["Toggle Light / Dark Theme", "Alt + Shift + D"],
+                    ["Focus Prompt Composer (Studio)", `${modKey} + /`],
+                    ["Toggle Sidebar (Studio)", `${modKey} + B`],
+                    ["New Chat Session (Studio)", "Alt + N"],
+                  ].map(([desc, combo]) => (
+                    <div key={desc} className="flex items-center justify-between py-2.5">
+                      <span className="text-[var(--qm-text-secondary)]">{desc}</span>
+                      <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-2 py-0.5 font-mono text-xs text-[var(--qm-text)]">
+                        {combo}
+                      </kbd>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
+              <Card className="p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--qm-text)]">
+                    <Terminal className="h-4 w-4 text-[var(--qm-accent)]" />
+                    Custom Macros
+                  </h3>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setEditingMacroId(null);
+                      setMacroName("");
+                      setMacroShortcut("");
+                      setMacroTarget("prompt");
+                      setMacroContent("");
+                      setMacroError(null);
+                      setMacroFormOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Macro
+                  </Button>
+                </div>
+
+                {macroFormOpen ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setMacroError(null);
+                      if (!macroName.trim() || !macroContent.trim()) {
+                        setMacroError("Macro name and content are required.");
+                        return;
+                      }
+                      if (editingMacroId) {
+                        updateMacro(editingMacroId, {
+                          name: macroName,
+                          shortcut: macroShortcut,
+                          target: macroTarget,
+                          content: macroContent,
+                        });
+                      } else {
+                        addMacro({
+                          name: macroName,
+                          shortcut: macroShortcut,
+                          target: macroTarget,
+                          content: macroContent,
+                        });
+                      }
+                      setMacroFormOpen(false);
+                      setEditingMacroId(null);
+                    }}
+                    className="mb-4 space-y-3 rounded-lg border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]/55 p-4"
+                  >
+                    {macroError ? (
+                      <p className="text-xs text-[var(--qm-error)]">{macroError}</p>
+                    ) : null}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        placeholder="Macro name"
+                        value={macroName}
+                        onChange={(e) => setMacroName(e.target.value)}
+                        className="qm-input px-3 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        readOnly={macroRecording}
+                        placeholder="Shortcut (e.g. Alt+1)"
+                        value={macroRecording ? "Press keys..." : macroShortcut}
+                        onFocus={() => setMacroRecording(true)}
+                        onBlur={() => setMacroRecording(false)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            setMacroRecording(false);
+                            e.currentTarget.blur();
+                            return;
+                          }
+                          const combo = formatKeyboardEventShortcut(e.nativeEvent);
+                          if (combo) {
+                            e.preventDefault();
+                            setMacroShortcut(combo);
+                            setMacroRecording(false);
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        className="qm-input px-3 py-1.5 font-mono text-xs"
+                      />
+                    </div>
+                    <textarea
+                      rows={3}
+                      placeholder="Template text..."
+                      value={macroContent}
+                      onChange={(e) => setMacroContent(e.target.value)}
+                      className="qm-input p-2.5 font-mono text-xs"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setMacroFormOpen(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" variant="primary" size="sm">
+                        Save Macro
+                      </Button>
+                    </div>
+                  </form>
+                ) : null}
+
+                {macros.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-[var(--qm-text-muted)]">
+                    No custom macros yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--qm-border)]">
+                    {macros.map((macro: UserMacro) => (
+                      <div key={macro.id} className="flex items-center justify-between gap-2 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-xs font-medium text-[var(--qm-text)]">
+                            {macro.target === "sql" ? (
+                              <Code2 className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+                            ) : (
+                              <Terminal className="h-3.5 w-3.5 text-[var(--qm-accent)]" />
+                            )}
+                            <span className="truncate">{macro.name}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {macro.shortcut ? (
+                            <kbd className="rounded border border-[var(--qm-border)] bg-[var(--qm-bg-secondary)] px-1.5 py-0.5 font-mono text-[11px]">
+                              {macro.shortcut}
+                            </kbd>
+                          ) : null}
+                          <button
+                            type="button"
+                            aria-label={`Edit macro ${macro.name}`}
+                            onClick={() => {
+                              setEditingMacroId(macro.id);
+                              setMacroName(macro.name);
+                              setMacroShortcut(macro.shortcut);
+                              setMacroTarget(macro.target);
+                              setMacroContent(macro.content);
+                              setMacroFormOpen(true);
+                            }}
+                            className="cursor-pointer rounded p-1 text-[var(--qm-text-secondary)] hover:bg-[var(--qm-bg-secondary)]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete macro ${macro.name}`}
+                            onClick={() => deleteMacro(macro.id)}
+                            className="cursor-pointer rounded p-1 text-[var(--qm-error)] hover:bg-[var(--qm-error-soft)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </>
+          ) : null}
+
+          {/* Clearly separated Desktop App Download section (Web only, real releases only) */}
+          {!isDesktopApp ? (
+            <Card className="border-[var(--qm-border)] bg-[var(--qm-bg-secondary)]/45 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--qm-text)]">
+                    QueryMind AI Desktop App
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[var(--qm-text-secondary)]">
+                    Optional desktop build for local database and offline Ollama workflows.
+                  </p>
+                </div>
+                {releaseLoading ? (
+                  <Badge variant="default">Checking releases…</Badge>
+                ) : hasWindowsRelease || hasMacRelease ? (
+                  <Badge variant="teal">{release?.version ?? "Available"}</Badge>
+                ) : (
+                  <Badge variant="default">Not published</Badge>
+                )}
+              </div>
+
+              {releaseError ? (
+                <p className="mt-3 text-xs text-[var(--qm-text-muted)]">
+                  Unable to verify published desktop releases right now.
+                </p>
+              ) : !releaseLoading && !hasWindowsRelease && !hasMacRelease ? (
+                <p className="mt-3 text-xs text-[var(--qm-text-muted)]">
+                  No official Windows or macOS installer has been published yet.
+                </p>
+              ) : null}
+
+              {hasWindowsRelease || hasMacRelease ? (
+                <div className="mt-4 flex flex-wrap gap-2.5">
+                  {hasWindowsRelease && release?.windows ? (
+                    <a
+                      href={release.windows.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download for Windows ({release.windows.architecture} ·{" "}
+                      {release.windows.sizeFormatted})
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : null}
+                  {hasMacRelease && release?.macos ? (
+                    <a
+                      href={release.macos.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download for macOS ({release.macos.architecture} ·{" "}
+                      {release.macos.sizeFormatted})
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </EnterpriseShell>
   );
 }

@@ -161,7 +161,7 @@ describe("WorkspacesPage", () => {
     expect(await screen.findByRole("dialog", { name: /Command palette/i })).toBeInTheDocument();
   });
 
-  it("renders real Corbel monochrome analytics widgets and toggles donut view", async () => {
+  it("renders redesigned Workspace Dashboard with KPIs, table toggle, security, and no duplicate logout", async () => {
     const studioApi = await import("../services/studioApi");
     vi.mocked(workspaceApi.listWorkspaces).mockResolvedValue([
       {
@@ -191,7 +191,7 @@ describe("WorkspacesPage", () => {
             port: 5432,
             databaseOrService: "analytics",
             oracleServiceMode: null,
-            sslMode: "REQUIRE",
+            sslMode: "DISABLE",
             defaultSchema: "public",
             username: "reader",
             configVersion: 1,
@@ -211,12 +211,20 @@ describe("WorkspacesPage", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Analytics DB" })).toBeInTheDocument();
-    expect(await screen.findByRole("img", { name: "Workspace readiness 75 of 100" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Connections by workspace" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Database engines" })).toBeInTheDocument();
-    expect(screen.queryByText(/Corbel Supply/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Workspace key metrics" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Database Distribution" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recent Activity" })).toBeInTheDocument();
+    expect(await screen.findByText(/Security attention required/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "AI Mode" }));
-    expect(await screen.findByRole("region", { name: "AI provider modes" })).toBeInTheDocument();
+    // No duplicate Log out button in the sidebar (lives only inside account dropdown)
+    const sidebarNav = screen.getByRole("navigation", { name: /Workspace navigation/i });
+    expect(within(sidebarNav).queryByRole("button", { name: /Log out|Sign Out/i })).not.toBeInTheDocument();
+
+    // Toggle Card -> Table view
+    fireEvent.click(screen.getByRole("button", { name: "Table view" }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Card view" }));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

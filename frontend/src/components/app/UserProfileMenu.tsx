@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../features/auth/AuthContext";
 import { useTheme, type ThemePreference } from "../theme/ThemeProvider";
+import { Tooltip } from "../ui/tooltip";
 
 function getInitials(displayName?: string | null, email?: string | null): string {
   const source = displayName?.trim() || email?.trim() || "U";
@@ -26,9 +27,11 @@ function getInitials(displayName?: string | null, email?: string | null): string
 
 export function UserProfileMenu({
   compact = false,
+  collapsed = false,
   placement = "bottom",
 }: {
   compact?: boolean;
+  collapsed?: boolean;
   placement?: "bottom" | "top";
 }) {
   const { user, profile, isLocalSession, signOut } = useAuth();
@@ -70,43 +73,59 @@ export function UserProfileMenu({
     { value: "system", label: "System", icon: Monitor },
   ];
 
-  return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Account menu"
-        className={`flex items-center gap-2 rounded-lg border border-transparent p-1 transition-colors hover:border-[var(--qm-border)] hover:bg-[var(--qm-accent-soft)] cursor-pointer ${
-          compact ? "w-full justify-between px-2 py-1.5" : ""
-        }`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border-strong)] bg-[var(--qm-accent-soft)] text-xs font-semibold text-[var(--qm-accent)]">
-            {isLocalSession ? <UserIcon className="h-3.5 w-3.5" /> : initials}
-          </span>
-          {compact ? (
-            <span className="min-w-0 text-left">
-              <span className="block truncate text-xs font-medium text-[var(--qm-text)]">
-                {displayName}
-              </span>
-              <span className="block truncate text-xs text-[var(--qm-text-secondary)]">
-                {email}
-              </span>
-            </span>
-          ) : (
-            <span className="hidden max-w-[140px] truncate text-xs font-medium text-[var(--qm-text)] md:inline">
+  const triggerButton = (
+    <button
+      type="button"
+      onClick={() => setOpen((prev) => !prev)}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label="Account menu"
+      className={`flex items-center rounded-lg border border-transparent transition-colors hover:border-[var(--qm-border)] hover:bg-[var(--qm-accent-soft)] cursor-pointer ${
+        collapsed
+          ? "h-10 w-10 justify-center p-0"
+          : compact
+            ? "w-full justify-between gap-2 px-2 py-1.5"
+            : "gap-2 p-1"
+      }`}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--qm-border-strong)] bg-[var(--qm-accent-soft)] text-xs font-semibold text-[var(--qm-accent)]">
+          {isLocalSession ? <UserIcon className="h-3.5 w-3.5" /> : initials}
+        </span>
+        {!collapsed && compact ? (
+          <span className="min-w-0 text-left">
+            <span className="block truncate text-xs font-medium text-[var(--qm-text)]">
               {displayName}
             </span>
-          )}
-        </span>
+            <span className="block truncate text-xs text-[var(--qm-text-secondary)]">
+              {email}
+            </span>
+          </span>
+        ) : !collapsed ? (
+          <span className="hidden max-w-[140px] truncate text-xs font-medium text-[var(--qm-text)] md:inline">
+            {displayName}
+          </span>
+        ) : null}
+      </span>
+      {!collapsed ? (
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-[var(--qm-text-secondary)] transition-transform duration-200 ${
-            open ? (placement === "top" ? "rotate-180" : "rotate-180") : ""
+            open ? "rotate-180" : ""
           }`}
         />
-      </button>
+      ) : null}
+    </button>
+  );
+
+  return (
+    <div ref={menuRef} className={collapsed ? "relative flex justify-center" : "relative"}>
+      {collapsed ? (
+        <Tooltip side="right" content={`${displayName} · ${email}`}>
+          {triggerButton}
+        </Tooltip>
+      ) : (
+        triggerButton
+      )}
 
       <AnimatePresence>
         {open ? (
