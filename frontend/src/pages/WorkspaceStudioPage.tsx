@@ -83,6 +83,12 @@ import {
   TabsTrigger,
 } from "../components/ui/tabs";
 import { SqlEditor } from "../components/visualizations/SqlEditor";
+import {
+  isEgressBlockedError,
+  isHostedWebRuntime,
+  isLoopbackHost,
+  isPrivateLanHost,
+} from "../lib/connectionTarget";
 import { evaluateLocalModelHealth } from "../lib/localAiHealth";
 import { getUserPreferences } from "../lib/workspacePrefs";
 import { useAuth } from "../features/auth/AuthContext";
@@ -184,10 +190,12 @@ export function WorkspaceStudioPage() {
   const [sidebarTab, setSidebarTab] = useState<"sessions" | "schema">("schema");
   const [schemaSearch, setSchemaSearch] = useState("");
 
+  const hostedWeb = isHostedWebRuntime();
   // Schema state (Phase 4)
   const [schema, setSchema] = useState<SchemaGraph | null>(null);
   const [schemaLoading, setSchemaLoading] = useState(false);
   const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [schemaBlockedLocal, setSchemaBlockedLocal] = useState(false);
   const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>(
     {},
   );
@@ -634,9 +642,10 @@ export function WorkspaceStudioPage() {
   );
 
   const loadConnectionContext = useCallback(
-    async (connectionId: string, signal?: AbortSignal) => {
+    async (connectionId: string, signal?: AbortSignal, targetHost?: string) => {
       setSchema(null);
       setSchemaError(null);
+      setSchemaBlockedLocal(false);
       setSessions([]);
       setActiveSession(null);
       setSchemaLoading(true);
@@ -673,6 +682,12 @@ export function WorkspaceStudioPage() {
         setSessionsLoading(false);
       }
 
+      if (hostedWeb && targetHost && isLoopbackHost(targetHost)) {
+        setSchemaBlockedLocal(true);
+        setSchemaLoading(false);
+        return;
+      }
+
       try {
         const token = await getIdToken();
         const graph = await fetchSchema(
@@ -684,30 +699,39 @@ export function WorkspaceStudioPage() {
         setSchema(graph);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
-          setSchemaError(
-            err instanceof Error
-              ? err.message
-              : "Unable to introspect target database schema.",
-          );
+          if (isEgressBlockedError(err)) {
+            setSchemaBlockedLocal(true);
+          } else {
+            setSchemaError(
+              err instanceof Error
+                ? err.message
+                : "Unable to introspect target database schema.",
+            );
+          }
         }
       } finally {
         setSchemaLoading(false);
       }
     },
-    [workspaceId, getIdToken],
+    [workspaceId, getIdToken, hostedWeb],
   );
 
   useEffect(() => {
     if (!activeConnectionId) {
       setSchema(null);
+      setSchemaBlockedLocal(false);
       setSessions([]);
       setActiveSession(null);
       return;
     }
     const controller = new AbortController();
-    void loadConnectionContext(activeConnectionId, controller.signal);
+    void loadConnectionContext(
+      activeConnectionId,
+      controller.signal,
+      activeConnection?.host,
+    );
     return () => controller.abort();
-  }, [activeConnectionId, loadConnectionContext]);
+  }, [activeConnectionId, activeConnection?.host, loadConnectionContext]);
 
   function openNewConnectionModal() {
     const prefs = getUserPreferences();
@@ -919,8 +943,14 @@ export function WorkspaceStudioPage() {
 
   async function handleRefreshSchema() {
     if (!activeConnectionId) return;
+    if (hostedWeb && activeConnection && isLoopbackHost(activeConnection.host)) {
+      setSchemaError(null);
+      setSchemaBlockedLocal(true);
+      return;
+    }
     setSchemaLoading(true);
     setSchemaError(null);
+    setSchemaBlockedLocal(false);
     try {
       const token = await getIdToken();
       const refreshed = await refreshSchema(
@@ -930,9 +960,13 @@ export function WorkspaceStudioPage() {
       );
       setSchema(refreshed);
     } catch (err) {
-      setSchemaError(
-        err instanceof Error ? err.message : "Schema refresh failed.",
-      );
+      if (isEgressBlockedError(err)) {
+        setSchemaBlockedLocal(true);
+      } else {
+        setSchemaError(
+          err instanceof Error ? err.message : "Schema refresh failed.",
+        );
+      }
     } finally {
       setSchemaLoading(false);
     }
@@ -1921,6 +1955,36 @@ export function WorkspaceStudioPage() {
                     <Skeleton className="h-8 w-full rounded-md" />
                     <Skeleton className="h-8 w-5/6 rounded-md" />
                   </div>
+                ) : schemaBlockedLocal && activeConnection ? (
+                  <div className="rounded-lg border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] p-3 text-xs text-[var(--qm-text)]">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--qm-warning)]" />
+                      <div className="min-w-0">
+                        <p className="font-semibold">Local database requires Desktop App</p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--qm-text-secondary)]">
+                          The cloud web app cannot reach{" "}
+                          <span className="font-mono">{activeConnection.host}:{activeConnection.port}</span>.
+                          Use QueryMind Desktop for direct localhost access, or add a remote cloud database.
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <Link
+                            to="/downloads"
+                            className="inline-flex items-center gap-1 rounded-md bg-[var(--qm-accent)] px-2.5 py-1 text-[11px] font-medium text-[var(--qm-accent-contrast)] hover:opacity-90"
+                          >
+                            <Download className="h-3 w-3" />
+                            Download Desktop
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={openNewConnectionModal}
+                            className="cursor-pointer rounded-md border border-[var(--qm-border-strong)] bg-[var(--qm-surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--qm-text)] hover:bg-[var(--qm-surface)]"
+                          >
+                            Add Cloud DB
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 ) : schemaError ? (
                   <div className="rounded-lg border border-[var(--qm-warning)]/35 bg-[var(--qm-warning-soft)] p-3 text-xs text-[var(--qm-warning)]">
                     <p>{schemaError}</p>
@@ -2301,6 +2365,40 @@ export function WorkspaceStudioPage() {
                 className="h-7 px-2.5 text-xs"
               >
                 Switch Model
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {schemaBlockedLocal && activeConnection ? (
+          <div
+            role="status"
+            className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-4xl flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--qm-warning)]/45 bg-[var(--qm-warning-soft)] px-4 py-2 text-xs text-[var(--qm-text)]"
+          >
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-[var(--qm-warning)]" />
+              <span>
+                <span className="font-semibold">{activeConnection.host}:{activeConnection.port}</span>{" "}
+                is a local/private database and cannot be reached from the cloud web app.
+                Use the QueryMind Desktop App for localhost databases, or connect a remote database.
+              </span>
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                to="/downloads"
+                className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--qm-accent)] px-2.5 text-xs font-medium text-[var(--qm-accent-contrast)] hover:opacity-90"
+              >
+                <Download className="h-3 w-3" />
+                Download Desktop App
+              </Link>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={openNewConnectionModal}
+                className="h-7 px-2.5 text-xs"
+              >
+                Add Cloud Connection
               </Button>
             </div>
           </div>
@@ -3787,7 +3885,7 @@ export function WorkspaceStudioPage() {
                     setConnectionVerified(false);
                     setProbeMessage(null);
                   }}
-                  placeholder="db.company.com or 10.x.x.x"
+                  placeholder={hostedWeb ? "db.company.com (remote host)" : "db.company.com or 10.x.x.x"}
                   className="qm-input px-3 py-1.5"
                 />
               </div>
@@ -3811,6 +3909,25 @@ export function WorkspaceStudioPage() {
                 />
               </div>
             </div>
+
+            {hostedWeb && (isLoopbackHost(connHost) || isPrivateLanHost(connHost)) ? (
+              <div
+                role="note"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--qm-warning)]/40 bg-[var(--qm-warning-soft)] px-3 py-2 text-xs text-[var(--qm-text)]"
+              >
+                <span>
+                  The cloud web app connects to remote/cloud databases (Neon, Supabase, RDS, Oracle Cloud).
+                  For <span className="font-mono">{connHost.trim()}</span>, use the QueryMind AI Desktop App.
+                </span>
+                <Link
+                  to="/downloads"
+                  className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--qm-accent)] underline underline-offset-2"
+                >
+                  <Download className="h-3 w-3" />
+                  Download Desktop App
+                </Link>
+              </div>
+            ) : null}
 
             {connEngine === "ORACLE" ? (
               <div className="grid grid-cols-2 gap-3">

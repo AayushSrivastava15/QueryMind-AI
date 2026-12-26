@@ -19,6 +19,11 @@ import { Dialog, DialogContent } from "../components/ui/dialog";
 import { Select } from "../components/ui/select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useAuth } from "../features/auth/AuthContext";
+import {
+  isEgressBlockedError,
+  isHostedWebRuntime,
+  isLoopbackHost,
+} from "../lib/connectionTarget";
 import { setLastWorkspaceId } from "../lib/workspacePrefs";
 import {
   deleteConnection,
@@ -47,8 +52,11 @@ export function ConnectionsPage() {
   const [engineFilter, setEngineFilter] = useState<"ALL" | DatabaseEngine>("ALL");
   const [tlsFilter, setTlsFilter] = useState<"ALL" | "SECURED" | "PLAIN">("ALL");
 
+  const hostedWeb = isHostedWebRuntime();
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [probes, setProbes] = useState<Record<string, ConnectionProbeResult | { error: string }>>({});
+  const [probes, setProbes] = useState<
+    Record<string, ConnectionProbeResult | { error: string } | { desktopRequired: true }>
+  >({});
   const [deletingTarget, setDeletingTarget] = useState<ConnectionDto | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -109,6 +117,13 @@ export function ConnectionsPage() {
   }, [allConnections, search, wsFilter, engineFilter, tlsFilter]);
 
   const handleTest = async (conn: ConnectionDto) => {
+    if (hostedWeb && isLoopbackHost(conn.host)) {
+      setProbes((prev) => ({
+        ...prev,
+        [conn.id]: { desktopRequired: true },
+      }));
+      return;
+    }
     setTestingId(conn.id);
     try {
       const token = await getIdToken();
@@ -117,9 +132,11 @@ export function ConnectionsPage() {
     } catch (err) {
       setProbes((prev) => ({
         ...prev,
-        [conn.id]: {
-          error: err instanceof Error ? err.message : "Connection test failed.",
-        },
+        [conn.id]: isEgressBlockedError(err)
+          ? { desktopRequired: true }
+          : {
+              error: err instanceof Error ? err.message : "Connection test failed.",
+            },
       }));
     } finally {
       setTestingId(null);
@@ -269,12 +286,16 @@ export function ConnectionsPage() {
                 {filtered.map(({ conn, workspaceName }) => {
                   const secured =
                     conn.sslMode === "REQUIRE" || conn.sslMode === "VERIFY_FULL";
+                  const isLocalOnWeb = hostedWeb && isLoopbackHost(conn.host);
                   const probe = probes[conn.id];
                   return (
                     <tr key={conn.id} className="hover:bg-[var(--qm-bg-secondary)]/35">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[var(--qm-text)]">
-                          {conn.label}
+                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--qm-text)]">
+                          <span>{conn.label}</span>
+                          {isLocalOnWeb ? (
+                            <Badge variant="amber">Desktop only</Badge>
+                          ) : null}
                         </div>
                         <div className="font-mono text-[11px] text-[var(--qm-text-muted)]">
                           {conn.host}:{conn.port}/{conn.databaseOrService}
@@ -296,7 +317,17 @@ export function ConnectionsPage() {
                       </td>
                       <td className="px-3 py-3">
                         {probe ? (
-                          "error" in probe ? (
+                          "desktopRequired" in probe ? (
+                            <span className="inline-flex flex-wrap items-center gap-1.5 text-[var(--qm-warning)]">
+                              <span>Local/private DB — use QueryMind Desktop App</span>
+                              <Link
+                                to="/downloads"
+                                className="font-medium text-[var(--qm-accent)] underline underline-offset-2"
+                              >
+                                Get Desktop
+                              </Link>
+                            </span>
+                          ) : "error" in probe ? (
                             <span className="text-[var(--qm-error)]">{probe.error}</span>
                           ) : probe.reachable ? (
                             <span className="inline-flex items-center gap-1 text-[var(--qm-success)]">
@@ -306,6 +337,16 @@ export function ConnectionsPage() {
                           ) : (
                             <span className="text-[var(--qm-error)]">{probe.message}</span>
                           )
+                        ) : isLocalOnWeb ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-[var(--qm-text-muted)]">
+                            <span>Localhost · Requires Desktop App</span>
+                            <Link
+                              to="/downloads"
+                              className="font-medium text-[var(--qm-accent)] underline underline-offset-2"
+                            >
+                              Get Desktop
+                            </Link>
+                          </span>
                         ) : (
                           <span className="text-[var(--qm-text-muted)]">Not tested</span>
                         )}
