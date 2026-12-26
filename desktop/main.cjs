@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
-const { spawn } = require("node:child_process");
+const { execFile, execFileSync, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -17,6 +17,7 @@ try {
 const GITHUB_RELEASES_LATEST_URL =
   "https://api.github.com/repos/AayushSrivastava15/QueryMind-AI/releases/latest";
 const UPDATE_CHECK_DELAY_MS = 6000;
+const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 let currentUpdateState = {
   state: "idle",
@@ -30,6 +31,8 @@ let currentUpdateState = {
 };
 let updaterConfigured = false;
 let updateCheckInFlight = false;
+let updateCheckTimer = null;
+let installInProgress = false;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -448,14 +451,98 @@ function startStaticFrontendServer(frontendDir, port, cloudApiBaseUrl) {
   });
 }
 
+function clearUpdateCheckTimer() {
+  if (updateCheckTimer) {
+    clearInterval(updateCheckTimer);
+    updateCheckTimer = null;
+  }
+}
+
 function stopSidecars() {
-  if (backendProcess) {
-    backendProcess.kill();
-    backendProcess = null;
+  clearUpdateCheckTimer();
+  const proc = backendProcess;
+  backendProcess = null;
+  if (proc) {
+    try {
+      proc.kill();
+    } catch {
+      // ignore if already exited
+    }
+    if (
+      process.platform === "win32" &&
+      proc.exitCode === null &&
+      proc.pid &&
+      currentUpdateState.state === "downloaded"
+    ) {
+      try {
+        execFileSync("taskkill", ["/pid", String(proc.pid), "/t", "/f"], {
+          windowsHide: true,
+          stdio: "ignore",
+          timeout: 2000,
+        });
+      } catch {
+        // ignore if process tree already exited
+      }
+    }
   }
   if (staticServer) {
     staticServer.close();
     staticServer = null;
+  }
+}
+
+async function stopSidecarsAndWait(timeoutMs = 3000) {
+  clearUpdateCheckTimer();
+  if (staticServer) {
+    staticServer.close();
+    staticServer = null;
+  }
+  const proc = backendProcess;
+  backendProcess = null;
+  if (!proc || proc.exitCode !== null) {
+    return;
+  }
+
+  const startedAt = Date.now();
+  const waitForExit = (maxWaitMs) =>
+    new Promise((resolve) => {
+      if (proc.exitCode !== null || maxWaitMs <= 0) {
+        resolve(proc.exitCode !== null);
+        return;
+      }
+      const timer = setTimeout(() => {
+        proc.removeListener("exit", onExit);
+        resolve(false);
+      }, maxWaitMs);
+      const onExit = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      proc.once("exit", onExit);
+    });
+
+  try {
+    proc.kill();
+  } catch {
+    // ignore if already exited
+  }
+
+  const exited = await waitForExit(Math.min(1500, timeoutMs));
+  if (!exited && process.platform === "win32" && proc.pid) {
+    try {
+      await new Promise((resolve) => {
+        execFile(
+          "taskkill",
+          ["/pid", String(proc.pid), "/t", "/f"],
+          { windowsHide: true },
+          () => resolve(),
+        );
+      });
+    } catch {
+      // ignore taskkill errors
+    }
+    const remaining = Math.max(0, timeoutMs - (Date.now() - startedAt));
+    await waitForExit(remaining);
   }
 }
 
@@ -611,6 +698,13 @@ async function boot() {
   setTimeout(() => {
     void checkForUpdates(true);
   }, UPDATE_CHECK_DELAY_MS);
+  clearUpdateCheckTimer();
+  updateCheckTimer = setInterval(() => {
+    void checkForUpdates(true);
+  }, UPDATE_CHECK_INTERVAL_MS);
+  if (typeof updateCheckTimer.unref === "function") {
+    updateCheckTimer.unref();
+  }
 }
 
 function broadcastUpdateState(partial) {
@@ -647,15 +741,16 @@ function configureAutoUpdaterIfNeeded() {
     return;
   }
   updaterConfigured = true;
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.disableWebInstaller = true;
 
   autoUpdater.on("checking-for-update", () => {
     broadcastUpdateState({ state: "checking", percent: 0, message: null });
   });
   autoUpdater.on("update-available", (info) => {
     broadcastUpdateState({
-      state: "available",
+      state: "downloading",
       version: String(info?.version || "").replace(/^v/i, "") || null,
       mode: "native",
       downloadUrl: null,
@@ -753,7 +848,13 @@ async function checkGithubLatestRelease(silent) {
 }
 
 async function checkForUpdates(silent = false) {
-  if (updateCheckInFlight) return currentUpdateState;
+  if (
+    updateCheckInFlight ||
+    currentUpdateState.state === "downloading" ||
+    currentUpdateState.state === "downloaded"
+  ) {
+    return currentUpdateState;
+  }
   updateCheckInFlight = true;
   currentUpdateState = { ...currentUpdateState, silent };
   try {
@@ -805,10 +906,14 @@ ipcMain.handle("qm:download-update", async () => {
   return { ok: false };
 });
 
-ipcMain.handle("qm:quit-and-install", () => {
+ipcMain.handle("qm:quit-and-install", async () => {
+  if (installInProgress) {
+    return { ok: true };
+  }
   if (autoUpdater && app.isPackaged && process.platform === "win32") {
-    stopSidecars();
-    autoUpdater.quitAndInstall(false, true);
+    installInProgress = true;
+    await stopSidecarsAndWait();
+    autoUpdater.quitAndInstall(true, true);
     return { ok: true };
   }
   return { ok: false };

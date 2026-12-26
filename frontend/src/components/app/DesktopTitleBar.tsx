@@ -19,6 +19,7 @@ export function DesktopTitleBar() {
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const [updateState, setUpdateState] = useState<DesktopUpdateState | null>(null);
   const [showTransientStatus, setShowTransientStatus] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -289,11 +290,31 @@ export function DesktopTitleBar() {
         {updateState?.state === "downloaded" ? (
           <button
             type="button"
-            onClick={() => void bridge.quitAndInstall?.()}
-            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-[var(--qm-success)] px-2.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+            disabled={installingUpdate}
+            onClick={async () => {
+              setInstallingUpdate(true);
+              const res = await bridge.quitAndInstall?.();
+              if (!res?.ok) {
+                setInstallingUpdate(false);
+              }
+            }}
+            title={
+              updateState.version
+                ? `Install v${updateState.version} silently and relaunch QueryMind AI`
+                : "Install update silently and relaunch QueryMind AI"
+            }
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-[var(--qm-success)] px-2.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
           >
-            <RotateCw className="h-3 w-3 shrink-0" />
-            <span>Restart &amp; Update</span>
+            {installingUpdate ? (
+              <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+            ) : (
+              <RotateCw className="h-3 w-3 shrink-0" />
+            )}
+            <span>
+              {installingUpdate
+                ? "Installing…"
+                : `Restart to Update${updateState.version ? ` v${updateState.version}` : ""}`}
+            </span>
           </button>
         ) : null}
         {showTransientStatus && updateState?.state === "up-to-date" ? (
