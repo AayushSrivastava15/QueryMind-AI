@@ -4,8 +4,6 @@
  */
 export const DESKTOP_LOCAL_MODE_KEY = "qm-desktop-local-mode";
 
-const DEFAULT_DESKTOP_CLOUD_API_URL = "http://localhost:8080/api/v1";
-
 export const env = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() || "/api/v1",
   cloudApiBaseUrl: (import.meta.env.VITE_CLOUD_API_BASE_URL as string | undefined)?.trim() || "",
@@ -37,18 +35,15 @@ export function isDesktopLocalModeActive(): boolean {
 
 export function getDesktopCloudApiBaseUrl(): string {
   const bridge = getDesktopBridge();
-  return (
-    bridge?.cloudApiBaseUrl?.trim() ||
-    env.cloudApiBaseUrl ||
-    DEFAULT_DESKTOP_CLOUD_API_URL
-  );
+  return bridge?.cloudApiBaseUrl?.trim() || env.cloudApiBaseUrl || "";
 }
 
 /**
  * Resolves the active API base URL:
  * - Web browser: uses relative `/api/v1` (or `VITE_API_BASE_URL`)
  * - Desktop offline Local Mode: uses the embedded loopback H2 sidecar (`bridge.apiBaseUrl`)
- * - Desktop signed-in cloud account: uses the shared backend API (Oracle DB) so Web & Desktop stay in sync
+ * - Desktop signed-in cloud account: uses the shared cloud backend API when configured,
+ *   otherwise falls back to the embedded sidecar backend (which verifies Firebase ID tokens)
  */
 export function getApiBaseUrl(): string {
   const bridge = getDesktopBridge();
@@ -58,5 +53,5 @@ export function getApiBaseUrl(): string {
   if (isDesktopLocalModeActive()) {
     return bridge.apiBaseUrl;
   }
-  return getDesktopCloudApiBaseUrl();
+  return getDesktopCloudApiBaseUrl() || bridge.apiBaseUrl;
 }

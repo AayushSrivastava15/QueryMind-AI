@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Force -Path $ResFrontend, $ResBackend | Out-Null
 Copy-Item -Recurse -Force (Join-Path $FrontendDir "dist\*") $ResFrontend
 Copy-Item -Force (Join-Path $BackendDir "target\querymind-backend-0.1.0-SNAPSHOT.jar") (Join-Path $ResBackend "querymind-backend.jar")
 
-# Extract non-secret public Firebase Project ID from frontend/.env so Desktop can enforce JWT audience matching
+# Extract non-secret public Firebase Project ID & optional cloud API URL from env / frontend/.env
 $FrontendEnvFile = Join-Path $FrontendDir ".env"
 $ResolvedFirebaseProjectId = $env:FIREBASE_PROJECT_ID
 if ((-not $ResolvedFirebaseProjectId) -and (Test-Path $FrontendEnvFile)) {
@@ -39,7 +39,20 @@ if ((-not $ResolvedFirebaseProjectId) -and (Test-Path $FrontendEnvFile)) {
         $ResolvedFirebaseProjectId = ($MatchLine -replace '^\s*VITE_FIREBASE_PROJECT_ID\s*=\s*', '').Trim('"', "'", ' ')
     }
 }
-$DesktopCfg = @{ firebaseProjectId = ($ResolvedFirebaseProjectId -as [string]) } | ConvertTo-Json
+$ResolvedCloudApiUrl = $env:QUERYMIND_CLOUD_API_BASE_URL
+if (-not $ResolvedCloudApiUrl) {
+    $ResolvedCloudApiUrl = $env:VITE_CLOUD_API_BASE_URL
+}
+if ((-not $ResolvedCloudApiUrl) -and (Test-Path $FrontendEnvFile)) {
+    $CloudLine = Get-Content $FrontendEnvFile | Where-Object { $_ -match '^\s*VITE_CLOUD_API_BASE_URL\s*=' } | Select-Object -First 1
+    if ($CloudLine) {
+        $ResolvedCloudApiUrl = ($CloudLine -replace '^\s*VITE_CLOUD_API_BASE_URL\s*=\s*', '').Trim('"', "'", ' ')
+    }
+}
+$DesktopCfg = @{
+    firebaseProjectId = ($ResolvedFirebaseProjectId -as [string])
+    cloudApiBaseUrl   = ($ResolvedCloudApiUrl -as [string])
+} | ConvertTo-Json
 Set-Content -Path (Join-Path $ResBackend "desktop-config.json") -Value $DesktopCfg -Encoding UTF8
 
 # Optionally bundle a trimmed JDK 25 runtime using jlink so end users don't need Java installed
