@@ -1969,7 +1969,7 @@ export function WorkspaceStudioPage() {
                         <div className="mt-2.5 flex flex-wrap items-center gap-2">
                           <Link
                             to="/downloads"
-                            className="inline-flex items-center gap-1 rounded-md bg-[var(--qm-accent)] px-2.5 py-1 text-[11px] font-medium text-[var(--qm-accent-contrast)] hover:opacity-90"
+                            className="inline-flex items-center gap-1 rounded-md bg-[var(--qm-accent)] px-2.5 py-1 text-[11px] font-medium text-[var(--qm-accent-fg)] hover:bg-[var(--qm-accent-hover)]"
                           >
                             <Download className="h-3 w-3" />
                             Download Desktop
@@ -2386,7 +2386,7 @@ export function WorkspaceStudioPage() {
             <div className="flex shrink-0 items-center gap-2">
               <Link
                 to="/downloads"
-                className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--qm-accent)] px-2.5 text-xs font-medium text-[var(--qm-accent-contrast)] hover:opacity-90"
+                className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--qm-accent)] px-2.5 text-xs font-medium text-[var(--qm-accent-fg)] hover:bg-[var(--qm-accent-hover)]"
               >
                 <Download className="h-3 w-3" />
                 Download Desktop App
