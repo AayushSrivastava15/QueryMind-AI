@@ -3,6 +3,7 @@ const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
+const https = require("node:https");
 const net = require("node:net");
 const path = require("node:path");
 
@@ -45,8 +46,19 @@ const MIME_TYPES = {
 };
 
 const EXTERNAL_AUTH_CALLBACK_PATH = "/__qm_desktop_auth_callback";
+const CLOUD_API_PROXY_PREFIX = "/__qm_cloud_api";
 const EXTERNAL_AUTH_TTL_MS = 5 * 60 * 1000;
 const TITLEBAR_HEIGHT = 35; // 1px less than 36px (h-9) so the bottom 1px border stays continuous
+
+const PROXY_REQUEST_HEADERS = [
+  "authorization",
+  "content-type",
+  "accept",
+  "x-correlation-id",
+  "idempotency-key",
+  "cache-control",
+  "last-event-id",
+];
 
 let backendProcess = null;
 let staticServer = null;
@@ -309,13 +321,114 @@ function handleExternalAuthCallback(req, res, port) {
     });
 }
 
-function startStaticFrontendServer(frontendDir, port) {
+function normalizeCloudApiBaseUrl(raw) {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return trimmed.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+function handleCloudApiProxy(req, res, port, cloudBaseUrl) {
+  const allowedOrigins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+  const origin = req.headers.origin || "";
+  if (origin && !allowedOrigins.has(origin)) {
+    res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: { code: "FORBIDDEN_ORIGIN", message: "Forbidden origin." },
+      }),
+    );
+    return;
+  }
+
+  const rawUrl = req.url || CLOUD_API_PROXY_PREFIX;
+  const suffix = rawUrl.slice(CLOUD_API_PROXY_PREFIX.length);
+  let targetUrl;
+  try {
+    targetUrl = new URL(`${cloudBaseUrl}${suffix}`);
+  } catch {
+    res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: { code: "INVALID_TARGET_URL", message: "Invalid cloud API target URL." },
+      }),
+    );
+    return;
+  }
+
+  const forwardHeaders = {};
+  for (const name of PROXY_REQUEST_HEADERS) {
+    if (req.headers[name] !== undefined) {
+      forwardHeaders[name] = req.headers[name];
+    }
+  }
+  const client = targetUrl.protocol === "https:" ? https : http;
+  const upstreamReq = client.request(
+    targetUrl,
+    {
+      method: req.method,
+      headers: forwardHeaders,
+    },
+    (upstreamRes) => {
+      const responseHeaders = {};
+      for (const [key, value] of Object.entries(upstreamRes.headers)) {
+        const lower = key.toLowerCase();
+        if (lower === "transfer-encoding" || lower === "connection") continue;
+        if (value !== undefined) {
+          responseHeaders[key] = value;
+        }
+      }
+      res.writeHead(upstreamRes.statusCode || 502, responseHeaders);
+      upstreamRes.pipe(res);
+    },
+  );
+
+  upstreamReq.on("error", () => {
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    res.writeHead(502, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: {
+          code: "CLOUD_API_UNREACHABLE",
+          message: "Unable to reach the QueryMind Cloud API server.",
+        },
+      }),
+    );
+  });
+
+  req.on("aborted", () => {
+    upstreamReq.destroy();
+  });
+
+  req.pipe(upstreamReq);
+}
+
+function startStaticFrontendServer(frontendDir, port, cloudApiBaseUrl) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const reqPath = (req.url || "/").split("?")[0];
 
       if (req.method === "POST" && reqPath === EXTERNAL_AUTH_CALLBACK_PATH) {
         handleExternalAuthCallback(req, res, port);
+        return;
+      }
+
+      if (
+        cloudApiBaseUrl &&
+        (reqPath === CLOUD_API_PROXY_PREFIX || reqPath.startsWith(`${CLOUD_API_PROXY_PREFIX}/`))
+      ) {
+        handleCloudApiProxy(req, res, port, cloudApiBaseUrl);
         return;
       }
 
@@ -373,8 +486,9 @@ async function boot() {
   activeUiPort = uiPort;
   const javaExecutable = fs.existsSync(paths.javaBin) ? paths.javaBin : "java";
   const { firebaseProjectId, cloudApiBaseUrl } = readBundledDesktopConfig(paths.desktopConfigFile);
+  const normalizedCloudApi = normalizeCloudApiBaseUrl(cloudApiBaseUrl);
 
-  staticServer = await startStaticFrontendServer(paths.frontendDir, uiPort);
+  staticServer = await startStaticFrontendServer(paths.frontendDir, uiPort, normalizedCloudApi);
 
   backendProcess = spawn(
     javaExecutable,
@@ -408,7 +522,9 @@ async function boot() {
   }
 
   process.env.QM_API_BASE_URL = `http://127.0.0.1:${backendPort}/api/v1`;
-  process.env.QM_CLOUD_API_BASE_URL = cloudApiBaseUrl;
+  process.env.QM_CLOUD_API_BASE_URL = normalizedCloudApi
+    ? `http://localhost:${uiPort}${CLOUD_API_PROXY_PREFIX}`
+    : "";
   process.env.QM_SESSION_TOKEN = sessionToken;
 
   mainWindow = new BrowserWindow({

@@ -98,6 +98,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     setLoading(true);
     try {
+      const auth = await getFirebaseAuth();
+      if (auth?.currentUser) {
+        const { signOut: firebaseSignOut } = await import("firebase/auth");
+        await firebaseSignOut(auth).catch(() => undefined);
+      }
+      setUser(null);
       // Enable local mode BEFORE fetching profile so getApiBaseUrl() targets the local H2 sidecar
       try {
         window.localStorage.setItem(LOCAL_MODE_KEY, "true");
@@ -228,72 +234,87 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signInWithEmail = useCallback(async (email: string, password: string) => {
-    setAuthError(null);
-    try {
-      const [auth, { signInWithEmailAndPassword }] = await Promise.all([
-        requireAuthInstance(),
-        import("firebase/auth"),
-      ]);
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      clearLocalModeFlag();
-    } catch (err) {
-      const msg = formatAuthError(err);
-      setAuthError(msg);
-      throw new Error(msg);
-    }
-  }, []);
-
-  const signUpWithEmail = useCallback(async (email: string, password: string) => {
-    setAuthError(null);
-    try {
-      const [auth, { createUserWithEmailAndPassword }] = await Promise.all([
-        requireAuthInstance(),
-        import("firebase/auth"),
-      ]);
-      await createUserWithEmailAndPassword(auth, email.trim(), password);
-      clearLocalModeFlag();
-    } catch (err) {
-      const msg = formatAuthError(err);
-      setAuthError(msg);
-      throw new Error(msg);
-    }
-  }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
-    try {
-      const [auth, { GoogleAuthProvider, signInWithPopup }] = await Promise.all([
-        requireAuthInstance(),
-        import("firebase/auth"),
-      ]);
-      await signInWithPopup(auth, new GoogleAuthProvider());
-      clearLocalModeFlag();
-    } catch (err) {
-      const msg = formatAuthError(err);
-      setAuthError(msg);
-      throw new Error(msg);
-    }
-  }, []);
-
-  const signInWithGoogleCredential = useCallback(
-    async (googleIdToken: string | null, googleAccessToken: string | null) => {
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
       setAuthError(null);
       try {
-        const [auth, { GoogleAuthProvider, signInWithCredential }] = await Promise.all([
+        // Clear local mode BEFORE authenticating so getApiBaseUrl() targets the cloud backend immediately
+        clearLocalModeFlag();
+        const [auth, { signInWithEmailAndPassword }] = await Promise.all([
           requireAuthInstance(),
           import("firebase/auth"),
         ]);
-        const credential = GoogleAuthProvider.credential(googleIdToken, googleAccessToken);
-        await signInWithCredential(auth, credential);
-        clearLocalModeFlag();
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        setUser(cred.user);
+        await syncBackendProfile(cred.user);
       } catch (err) {
         const msg = formatAuthError(err);
         setAuthError(msg);
         throw new Error(msg);
       }
     },
-    [],
+    [syncBackendProfile],
+  );
+
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(null);
+      try {
+        clearLocalModeFlag();
+        const [auth, { createUserWithEmailAndPassword }] = await Promise.all([
+          requireAuthInstance(),
+          import("firebase/auth"),
+        ]);
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        setUser(cred.user);
+        await syncBackendProfile(cred.user);
+      } catch (err) {
+        const msg = formatAuthError(err);
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    [syncBackendProfile],
+  );
+
+  const signInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    try {
+      clearLocalModeFlag();
+      const [auth, { GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+        requireAuthInstance(),
+        import("firebase/auth"),
+      ]);
+      const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      setUser(cred.user);
+      await syncBackendProfile(cred.user);
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  }, [syncBackendProfile]);
+
+  const signInWithGoogleCredential = useCallback(
+    async (googleIdToken: string | null, googleAccessToken: string | null) => {
+      setAuthError(null);
+      try {
+        clearLocalModeFlag();
+        const [auth, { GoogleAuthProvider, signInWithCredential }] = await Promise.all([
+          requireAuthInstance(),
+          import("firebase/auth"),
+        ]);
+        const credential = GoogleAuthProvider.credential(googleIdToken, googleAccessToken);
+        const cred = await signInWithCredential(auth, credential);
+        setUser(cred.user);
+        await syncBackendProfile(cred.user);
+      } catch (err) {
+        const msg = formatAuthError(err);
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    [syncBackendProfile],
   );
 
   const authenticateGoogleForDesktopCallback = useCallback(async () => {
